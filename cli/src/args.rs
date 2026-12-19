@@ -71,6 +71,44 @@ pub enum Command {
     },
     /// Generate speech from text
     Synthesize(SynthesizeArgs),
+    /// Run the persistent worker (DESIGN.md section 7.12)
+    Serve(ServeArgs),
+    /// Report the state of a running worker (DESIGN.md section 7.13)
+    Status,
+    /// Cancel a job on a running worker (DESIGN.md section 7.14)
+    Cancel(CancelArgs),
+}
+
+#[derive(Debug, Args)]
+pub struct ServeArgs {
+    /// Use stdin/stdout JSONL for the control channel
+    #[arg(long = "stdio", default_value_t = true, action = clap::ArgAction::Set)]
+    pub stdio: bool,
+    /// Listen on a local Unix socket path instead of stdin/stdout
+    #[arg(long, value_name = "PATH")]
+    pub socket: Option<PathBuf>,
+    /// Default inference device: auto, cpu, metal
+    #[arg(long, value_name = "DEVICE", default_value = "auto")]
+    pub device: String,
+    /// Preload one model before accepting jobs
+    #[arg(long, value_name = "ID")]
+    pub model: Option<String>,
+    /// Shut down after this many idle seconds (0 disables the limit)
+    #[arg(long = "idle-timeout", value_name = "SECONDS", default_value_t = 0.0)]
+    pub idle_timeout: f64,
+    /// Maximum number of queued jobs
+    #[arg(long = "max-queue", value_name = "INTEGER")]
+    pub max_queue: Option<usize>,
+    /// Disable audio playback in the worker
+    #[arg(long = "no-playback")]
+    pub no_playback: bool,
+}
+
+#[derive(Debug, Args)]
+pub struct CancelArgs {
+    /// Job identifier reported by a previous `synthesize` request
+    #[arg(value_name = "JOB_ID")]
+    pub job_id: String,
 }
 
 #[derive(Debug, Args)]

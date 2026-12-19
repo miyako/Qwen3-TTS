@@ -41,8 +41,46 @@ pub enum Code {
     DownloadFailed,
     ChecksumMismatch,
     ConfigurationError,
+    UnsupportedOperation,
     InternalError,
 }
+
+/// Every stable code, in the order of `DESIGN.md` section 14.1.
+pub const CODES: [Code; 33] = [
+    Code::InvalidArgument,
+    Code::InvalidMode,
+    Code::UnsupportedMode,
+    Code::UnsupportedLanguage,
+    Code::UnsupportedSpeaker,
+    Code::ModelNotFound,
+    Code::ModelNotInstalled,
+    Code::ModelIncomplete,
+    Code::ModelCorrupt,
+    Code::ModelIncompatible,
+    Code::ModelLoadFailed,
+    Code::DeviceUnavailable,
+    Code::BackendError,
+    Code::SynthesisFailed,
+    Code::Cancelled,
+    Code::Timeout,
+    Code::QueueFull,
+    Code::WorkerCrashed,
+    Code::WorkerNotRunning,
+    Code::ProtocolError,
+    Code::ProtocolVersionUnsupported,
+    Code::AudioInvalid,
+    Code::AudioDeviceLost,
+    Code::AudioBackpressure,
+    Code::AudioEncodingFailed,
+    Code::FileNotFound,
+    Code::FileAccessDenied,
+    Code::FileWriteFailed,
+    Code::DownloadFailed,
+    Code::ChecksumMismatch,
+    Code::ConfigurationError,
+    Code::UnsupportedOperation,
+    Code::InternalError,
+];
 
 impl Code {
     pub fn as_str(self) -> &'static str {
@@ -78,6 +116,7 @@ impl Code {
             Code::DownloadFailed => "DOWNLOAD_FAILED",
             Code::ChecksumMismatch => "CHECKSUM_MISMATCH",
             Code::ConfigurationError => "CONFIGURATION_ERROR",
+            Code::UnsupportedOperation => "UNSUPPORTED_OPERATION",
             Code::InternalError => "INTERNAL_ERROR",
         }
     }
@@ -107,9 +146,18 @@ impl Code {
             Code::Cancelled => 10,
             Code::DownloadFailed | Code::ChecksumMismatch => 11,
             Code::FileNotFound | Code::FileAccessDenied | Code::FileWriteFailed => 12,
+            Code::UnsupportedOperation => 13,
             Code::Timeout => 14,
             Code::InternalError => 1,
         }
+    }
+
+    /// Parse a stable code from a JSON error envelope.
+    pub fn parse(value: &str) -> Option<Code> {
+        CODES
+            .iter()
+            .copied()
+            .find(|code| code.as_str() == value)
     }
 
     pub fn recoverable(self) -> bool {

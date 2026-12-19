@@ -138,5 +138,14 @@ End if
 
 Check `doctor` first on a new machine: it reports the executable, the cache
 folder, the available devices and whether the default model is installed.
+
+## Worker mode
+
+`synthesize` is synchronous: every call starts the bundled executable, and the
+component waits at most the configured timeout. The executable also offers a
+resident worker (`qwen3-tts serve`, plus `status` and `cancel`) for batch work
+that should load the model once. That JSONL protocol is a CLI surface; the
+class does not start, pool or reuse a worker, so no worker lifecycle leaks into
+4D code.
 `_cli`, `_run`, `_decode` and `_parseJson` are implementation details;
 underscore names are not an access-control boundary in 4D.

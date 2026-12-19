@@ -95,6 +95,9 @@ fn execute(cli: Cli) -> Result<i32> {
         Command::Voices { command } => voices(command, ctx),
         Command::Devices { command } => devices(&settings, command, ctx),
         Command::Synthesize(args) => synthesize(&settings, &args, &reporter, ctx),
+        Command::Serve(args) => crate::worker::serve(&settings, &args, &reporter),
+        Command::Status => crate::worker::status(&settings, cli.json),
+        Command::Cancel(args) => crate::worker::cancel(&settings, &args.job_id, cli.json),
     }
 }
 

@@ -193,11 +193,49 @@ version 1:
 
 Results go to stdout, machine-readable errors to stderr. Exit status: `2`
 invalid arguments, `4` model not installed/not found, `5` model corrupt, `6`
-download failed, `7` synthesis failed, `8` audio output failed.
+download failed, `7` synthesis failed, `8` audio output failed, `9` worker or
+IPC failure, `13` unsupported operation, `14` timeout.
 
 No shell is used. `4D.SystemWorker.new` takes **command-line Text**, not an argv
 collection; each literal argument is quoted, and text is handed over as a
 UTF-8 file so spaces, quotes, newlines and non-ASCII text are always data.
+
+### Worker mode for long-running batches
+
+The same executable can stay resident so a batch pays the model load once.
+This is a CLI surface only: the 4D component is synchronous and always launches
+one-shot commands, so nothing in `TTS` depends on a running worker.
+
+```sh
+qwen3-tts serve                      # JSONL control channel on stdin/stdout
+qwen3-tts serve --socket /tmp/qwen3-tts.sock --device metal --max-queue 4 \
+                --idle-timeout 900 --model 0.6B-CustomVoice
+qwen3-tts status --json              # state of the worker found through ~/…
+qwen3-tts cancel JOB_ID --json       # idempotent, also for finished jobs
+```
+
+| Surface | Behaviour |
+| --- | --- |
+| Control channel | One JSON object per line, 1 MiB limit, `protocol:"qwen3-tts"`, `protocol_version:1`, fields `type`, `id`, `reply_to`, `timestamp`, `payload` |
+| Messages | `hello`, `ping`, `synthesize`, `cancel`, `status`, `load_model`, `unload_model`, `list_models`, `inspect_model`, `list_voices`, `list_devices`, `shutdown` |
+| Job states | `accepted`, `queued`, `loading_model`, `preparing_input`, `generating`, `decoding`, `encoding`, `playing`, `completed`, `cancelling`, `cancelled`, `failed` |
+| Queue | `--max-queue` (default 8) answers `QUEUE_FULL` instead of growing without bound |
+| `output.path` | Absolute output file; without it the WAV is written to the temporary directory and reported in `completed` |
+| Exit status | `9` worker/IPC failure, `13` unsupported operation, plus the codes above |
+
+`serve --socket` binds a local Unix-domain socket and records its path in
+`<cache>/worker.json`, which is how `status` and `cancel` find it; a stale file
+from a crashed worker is detected and the socket is removed on exit. That
+transport is POSIX only: on Windows `serve --socket` fails with
+`UNSUPPORTED_OPERATION` (13) and `serve` over stdin/stdout remains available.
+The Windows path is compiled and reviewed, not executed, in this repository's
+acceptance runs.
+
+`DESIGN.md` §4.2 names the executable `qwen3-tts-4d`. This destination keeps
+`qwen3-tts` deliberately: it is the binary name of the pinned crate and the
+basename that `_CLI` already resolves inside `Resources/bin/`, and a second
+name would only add a rename step for no contract benefit. Everything else —
+protocol id, version fields, error codes — follows the design unchanged.
 
 ## Architecture
 

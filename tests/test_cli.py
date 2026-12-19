@@ -216,6 +216,177 @@ class ContractTests:
             self.assertEqual(result.returncode, 0, result)
             self.assertIn(marker, result.stdout)
 
+    def worker(self, arguments, stdin=None, timeout=120):
+        environment = os.environ.copy()
+        return subprocess.run(
+            [os.fspath(self.executable), "--cache-dir", os.fspath(self.cache), *arguments],
+            input=stdin,
+            capture_output=True,
+            timeout=timeout,
+            env=environment,
+        )
+
+    def require_worker(self):
+        if self.language != "rust":
+            self.skipTest("the resident worker is implemented for the Rust CLI only")
+
+    def test_help_lists_the_worker_commands(self):
+        self.require_worker()
+        result = self.run_cli(["--help"])
+        self.assertEqual(result.returncode, 0, result)
+        for command in (b"serve", b"status", b"cancel"):
+            self.assertIn(command, result.stdout)
+        serve_help = self.run_cli(["serve", "--help"])
+        self.assertEqual(serve_help.returncode, 0, serve_help)
+        for option in (b"--stdio", b"--socket", b"--device", b"--max-queue", b"--idle-timeout"):
+            self.assertIn(option, serve_help.stdout)
+
+    def test_worker_stdio_protocol(self):
+        self.require_worker()
+        session = [
+            {"type": "hello", "id": "h1",
+             "payload": {"client_name": "test", "client_version": "0.1.0",
+                         "supported_protocol_versions": [1]}},
+            {"type": "ping", "id": "p1", "payload": {}},
+            {"type": "status", "id": "s1", "payload": {}},
+            {"type": "list_voices", "id": "v1", "payload": {}},
+            {"type": "synthesize", "id": "z1", "payload": {"text": "", "language": "English"}},
+            {"type": "synthesize", "id": "z2",
+             "payload": {"text": "hello", "language": "Klingon"}},
+            {"type": "cancel", "id": "c1", "payload": {"job_id": "job-missing"}},
+            {"type": "teleport", "id": "x1", "payload": {}},
+        ]
+        stdin = b""
+        for message in session:
+            envelope = {"protocol": "qwen3-tts", "protocol_version": 1,
+                        "timestamp": "2026-01-01T00:00:00Z", **message}
+            stdin += json_line(envelope)
+        result = self.worker(["serve"], stdin=stdin)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        replies = [json.loads(line) for line in result.stdout.decode("utf-8").splitlines()]
+        self.assertEqual([reply["type"] for reply in replies],
+                         ["hello", "pong", "status", "voice_list", "failed", "failed",
+                          "cancelled", "protocol_error"])
+        for reply, request in zip(replies, session):
+            self.assertEqual(reply["protocol"], "qwen3-tts")
+            self.assertEqual(reply["protocol_version"], 1)
+            self.assertEqual(reply["reply_to"], request["id"])
+            self.assertTrue(reply["timestamp"])
+        hello = replies[0]["payload"]
+        self.assertEqual(hello["selected_protocol_version"], 1)
+        self.assertIn(1, hello["supported_protocol_versions"])
+        self.assertEqual(hello["worker_name"], "Qwen3-TTS")
+        self.assertIn("synthesis", hello["features"])
+        status = replies[2]["payload"]
+        self.assertEqual(status["worker_state"], "ready")
+        self.assertEqual(status["queue_length"], 0)
+        self.assertIsNone(status["active_job"])
+        self.assertEqual(status["protocol_version"], 1)
+        self.assertEqual(len(replies[3]["payload"]["modes"]), 4)
+        self.assertEqual(replies[4]["payload"]["error"]["code"], "INVALID_ARGUMENT")
+        self.assertIn("text", replies[4]["payload"]["error"]["message"])
+        self.assertEqual(replies[5]["payload"]["error"]["code"], "UNSUPPORTED_LANGUAGE")
+        self.assertEqual(replies[6]["payload"]["state"], "unknown")
+
+    def test_worker_rejects_an_unsupported_protocol_version(self):
+        self.require_worker()
+        session = (
+            json_line({"protocol": "qwen3-tts", "protocol_version": 9, "type": "ping",
+                       "id": "p1", "timestamp": "2026-01-01T00:00:00Z", "payload": {}})
+            + json_line({"protocol": "qwen3-tts", "protocol_version": 1, "type": "ping",
+                         "id": "p2", "timestamp": "2026-01-01T00:00:00Z", "payload": {}})
+        )
+        result = self.worker(["serve"], stdin=session)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        replies = [json.loads(line) for line in result.stdout.decode("utf-8").splitlines()]
+        # The unsupported version ends the connection, so the second request is
+        # never answered.
+        self.assertEqual(len(replies), 1)
+        self.assertEqual(replies[0]["type"], "protocol_error")
+        self.assertEqual(replies[0]["payload"]["error"]["code"],
+                         "PROTOCOL_VERSION_UNSUPPORTED")
+
+    def test_stdio_cannot_be_disabled_without_a_socket(self):
+        self.require_worker()
+        result = self.run_cli(["serve", "--stdio", "false", "--device", "cpu"])
+        self.assertEqual(result.returncode, 13, result)
+        self.assertEqual(result.stdout, b"", result)
+        self.assertIn(b"UNSUPPORTED_OPERATION", result.stderr)
+
+    def test_status_and_cancel_without_a_worker(self):
+        self.require_worker()
+        for arguments in (["status"], ["status", "--json"], ["cancel", "job-1"]):
+            with self.subTest(arguments=arguments):
+                result = self.run_cli(arguments)
+                self.assertEqual(result.returncode, 9, result)
+                self.assertEqual(result.stdout, b"", result)
+                self.assertIn(b"WORKER_NOT_RUNNING", result.stderr)
+
+    @unittest.skipUnless(os.name == "posix", "the control socket is POSIX only")
+    def test_worker_socket_status_and_cancel(self):
+        self.require_worker()
+        import socket
+        import time
+
+        with tempfile.TemporaryDirectory(prefix=".worker test ", dir=Path(__file__).parent) as scratch:
+            socket_path = Path(scratch) / "control.sock"
+            worker = subprocess.Popen(
+                [os.fspath(self.executable), "--cache-dir", os.fspath(self.cache),
+                 "serve", "--socket", os.fspath(socket_path), "--device", "cpu",
+                 "--idle-timeout", "120", "--log-level", "info"],
+                stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+            )
+            def stop():
+                if worker.poll() is None:
+                    worker.kill()
+                    worker.communicate()
+
+            self.addCleanup(stop)
+            for _ in range(600):
+                if socket_path.exists():
+                    break
+                time.sleep(0.02)
+            # Reading stderr before the worker exits would block until it did,
+            # and the idle timeout would end the session under the test.
+            if not socket_path.exists():
+                worker.kill()
+                self.fail(f"the worker created no socket: {worker.communicate()[1]!r}")
+
+            status = self.run_cli(["status", "--json"])
+            self.assertEqual(status.returncode, 0, status)
+            payload = json.loads(status.stdout)
+            self.assertTrue(payload["success"])
+            self.assertEqual(payload["command"], "status")
+            self.assertEqual(payload["worker_state"], "ready")
+            self.assertEqual(payload["device"], "cpu")
+            self.assertGreater(payload["pid"], 0)
+
+            cancel = self.run_cli(["cancel", "job-missing", "--json"])
+            self.assertEqual(cancel.returncode, 0, cancel)
+            self.assertEqual(json.loads(cancel.stdout)["state"], "unknown")
+
+            with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as stream:
+                stream.settimeout(60)
+                stream.connect(os.fspath(socket_path))
+                stream.sendall(json_line({
+                    "protocol": "qwen3-tts", "protocol_version": 1, "type": "shutdown",
+                    "id": "bye", "timestamp": "2026-01-01T00:00:00Z", "payload": {},
+                }))
+                reply = json.loads(stream.makefile("rb").readline())
+            self.assertEqual(reply["type"], "shutdown_complete")
+            self.assertEqual(worker.wait(timeout=60), 0)
+            worker.communicate()
+            self.assertFalse(socket_path.exists(), "the worker must remove its socket")
+
+    def test_status_is_not_available_without_a_socket(self):
+        self.require_worker()
+        # `serve` over stdin/stdout owns the terminal streams, so a state file is
+        # never written and the client cannot attach to it.
+        result = self.worker(["serve"], stdin=b"")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        status = self.run_cli(["status"])
+        self.assertEqual(status.returncode, 9, status)
+
     @unittest.skipUnless(os.name == "posix", "raw byte arguments require POSIX")
     def test_malformed_utf8(self):
         malformed = [

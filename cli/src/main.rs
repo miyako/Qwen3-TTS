@@ -12,6 +12,7 @@ mod error;
 mod models;
 mod output;
 mod registry;
+mod worker;
 
 use clap::Parser;
 

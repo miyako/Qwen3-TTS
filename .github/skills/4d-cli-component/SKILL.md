@@ -87,7 +87,7 @@ or packaging; do not turn an SDK requirement into a component resource.
    Windows CLI signing is a separate opt-in:
    `release-policy.json.windows_authenticode_versions` defaults to empty and
    delegates the bundled Windows `.exe` to the central workflow pinned at
-   `miyako/4d-windows-signing/.github/workflows/sign-windows.yml@64b109de5473650452815bffe045dc2006abfaf4`.
+   `miyako/4d-windows-signing/.github/workflows/sign-windows.yml@49913ef2a87d436369b3e08f4f840e7ae0c37db9`.
    It uses no per-repository Azure secrets; central authorization must enroll
    the repository first. The service keys its OIDC federation on the caller's
    `workflow_ref`, so a derived repository must also commit the inherited

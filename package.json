@@ -1,8 +1,8 @@
 {
-  "name": "4d-component-template",
+  "name": "Qwen3-TTS",
   "version": "0.1.0",
   "private": true,
-  "description": "Deterministic UTF-8 greeting example",
+  "description": "Qwen3-TTS speech synthesis through a bundled native CLI worker",
   "license": "MIT",
   "tool": {
     "platform": "macos",

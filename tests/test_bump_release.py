@@ -22,6 +22,8 @@ class BumpReleaseTests(unittest.TestCase):
         self.root = ROOT / (".bump-release-test-" + uuid.uuid4().hex)
         self.root.mkdir()
         self.addCleanup(shutil.rmtree, self.root)
+        if not (ROOT / "cli-starters").is_dir():
+            raise unittest.SkipTest("template starter fixtures are removed in an initialized destination")
         for name in ("component", "cli-starters", "tests/host", ".github/workflows", "scripts", "tooling"):
             shutil.copytree(ROOT / name, self.root / name)
         for name in ("template.json", "package.json", "README.md", "release-policy.json", "workflow-contract.json"):

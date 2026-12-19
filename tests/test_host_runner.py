@@ -1,5 +1,6 @@
 import copy
 import importlib.util
+import re
 import json
 from pathlib import Path
 import shutil
@@ -14,6 +15,36 @@ spec = importlib.util.spec_from_file_location("host_runner", ROOT / "scripts/tes
 runner = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(runner)
 CONTRACT = json.loads((ROOT / "tests/host/contract.json").read_text(encoding="utf-8"))
+
+
+def matchable(pattern):
+    """Return a Text value that satisfies a supported contract regex."""
+    expression = pattern[4:] if pattern.startswith("(?s)") else pattern
+    if expression.startswith("^"):
+        expression = expression[1:]
+    escaping = {'"': '"', "{": "{", "}": "}", "\\": "\\", ".": ".", "[": "[",
+                "]": "]", "(": "(", ")": ")", "*": "*", "+": "+", "?": "?", "|": "|",
+                "^": "^", "$": "$"}
+    literal = []
+    index = 0
+    while index < len(expression):
+        character = expression[index]
+        if character == "\\" and index + 1 < len(expression):
+            escaped = expression[index + 1]
+            if escaped not in escaping:
+                break
+            literal.append(escaping[escaped])
+            index += 2
+            continue
+        if character in ".*+?[](){}|^$":
+            break
+        literal.append(character)
+        index += 1
+    candidate = "".join(literal)
+    for value in (candidate, candidate + "\n"):
+        if re.fullmatch(pattern, value):
+            return value
+    raise ValueError("cannot synthesise a value for host contract pattern: " + pattern)
 
 
 def valid_status(compiled=False):
@@ -36,8 +67,16 @@ def valid_status(compiled=False):
                 destination[key] = copy.deepcopy(assertion["equals"])
             if "length" in assertion:
                 destination[key] = [{} for _ in range(assertion["length"])]
+            if "matches" in assertion:
+                destination[key] = matchable(assertion["matches"])
             if "each" in assertion:
-                destination[key] = [apply_assertions(entry, assertion["each"]) for entry in destination[key]]
+                # An `each` assertion implies a nonempty array; build one item when
+                # the contract does not also pin the length.
+                entries = destination.get(key)
+                if not isinstance(entries, list):
+                    entries = [{}]
+                destination[key] = [apply_assertions(copy.deepcopy(entry), assertion["each"])
+                                    for entry in entries]
         return value
 
     for section in ("feature", "execution"):

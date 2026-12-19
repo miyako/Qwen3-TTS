@@ -1,10 +1,133 @@
 {
   "schema": 1,
   "cases": [
-    {"args": ["--version"], "exitCode": 0, "stdout": {"protocol": 1, "version": "$VERSION"}, "stderr": ""},
-    {"args": ["greet", "--name", "世界 café"], "exitCode": 0, "stdout": {"protocol": 1, "message": "Hello, 世界 café!"}, "stderr": ""},
-    {"args": ["greet", "--name", "quote\" slash\\\n"], "exitCode": 0, "stdout": {"protocol": 1, "message": "Hello, quote\" slash\\\n!"}, "stderr": ""},
-    {"args": ["greet", "--name", ""], "exitCode": 2, "stdout": "", "stderr": {"protocol": 1, "error": {"code": "invalid_arguments", "message": "expected greet --name <non-empty UTF-8 name> or --version"}}},
-    {"args": ["unknown"], "exitCode": 2, "stdout": "", "stderr": {"protocol": 1, "error": {"code": "invalid_arguments", "message": "expected greet --name <non-empty UTF-8 name> or --version"}}}
+    {
+      "args": [
+        "--version"
+      ],
+      "exitCode": 0,
+      "stdout": {
+        "protocol": 1,
+        "version": "$VERSION"
+      },
+      "stderr": ""
+    },
+    {
+      "args": [
+        "voices",
+        "list",
+        "--json"
+      ],
+      "exitCode": 0,
+      "stdout": {
+        "command": "voices list",
+        "languages": [
+          "Chinese",
+          "English",
+          "Japanese",
+          "Korean",
+          "German",
+          "French",
+          "Russian",
+          "Portuguese",
+          "Spanish",
+          "Italian"
+        ],
+        "modes": [
+          "custom",
+          "design",
+          "clone"
+        ],
+        "protocol": 1,
+        "speakers": [
+          {
+            "description": "Bright, lively young female voice",
+            "id": "Vivian",
+            "name": "Vivian",
+            "nativeLanguage": "Chinese"
+          },
+          {
+            "description": "Warm, natural female voice",
+            "id": "Serena",
+            "name": "Serena",
+            "nativeLanguage": "Chinese"
+          },
+          {
+            "description": "Mature, low-pitched male voice",
+            "id": "Uncle_Fu",
+            "name": "Uncle Fu",
+            "nativeLanguage": "Chinese"
+          },
+          {
+            "description": "Youthful male voice with a Beijing accent",
+            "id": "Dylan",
+            "name": "Dylan",
+            "nativeLanguage": "Chinese"
+          },
+          {
+            "description": "Lively male voice with a Chengdu accent",
+            "id": "Eric",
+            "name": "Eric",
+            "nativeLanguage": "Chinese"
+          },
+          {
+            "description": "Clear, confident male narrator",
+            "id": "Ryan",
+            "name": "Ryan",
+            "nativeLanguage": "English"
+          },
+          {
+            "description": "Calm, steady male voice",
+            "id": "Aiden",
+            "name": "Aiden",
+            "nativeLanguage": "English"
+          },
+          {
+            "description": "Playful, light female voice",
+            "id": "Ono_Anna",
+            "name": "Ono Anna",
+            "nativeLanguage": "Japanese"
+          },
+          {
+            "description": "Gentle, expressive female voice",
+            "id": "Sohee",
+            "name": "Sohee",
+            "nativeLanguage": "Korean"
+          }
+        ],
+        "success": true
+      },
+      "stderr": ""
+    },
+    {
+      "args": [
+        "models",
+        "inspect",
+        "unknown-model",
+        "--json"
+      ],
+      "exitCode": 4,
+      "stdout": "",
+      "stderr": {
+        "error": {
+          "code": "MODEL_NOT_FOUND",
+          "details": {
+            "model": "unknown-model"
+          },
+          "message": "unknown model 'unknown-model'; known models: 0.6B-Base, 0.6B-CustomVoice, 1.7B-Base, 1.7B-CustomVoice, 1.7B-VoiceDesign",
+          "recoverable": true
+        },
+        "protocol": 1,
+        "success": false
+      }
+    },
+    {
+      "args": [
+        "bogus"
+      ],
+      "exitCode": 2,
+      "stdout": "",
+      "stderrPattern": "^error: [\\s\\S]*$"
+    }
   ]
 }

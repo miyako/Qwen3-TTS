@@ -11,6 +11,7 @@ import zipfile
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
+import cli_release
 import release_assets
 import test_delivery
 import test_host_runner
@@ -44,7 +45,7 @@ class ReleaseAssetsTests(unittest.TestCase):
             "assets": [{"path": "dist/" + archive.name, "sha256": release_assets.sha256(archive),
                         "bytes": archive.stat().st_size}],
         }
-        for target in release_assets.TARGETS:
+        for target in release_assets.CLI_TARGETS:
             self.report["steps"]["cli_test_" + target] = {
                 "status": "passed", "details": {
                     "target": target, "execution": "passed", "commit": self.revision,
@@ -53,6 +54,32 @@ class ReleaseAssetsTests(unittest.TestCase):
             release_assets.sha256(self.fixture.windows))
         self.report["artifact"] = self.report["assets"][0]
         self.save()
+        self.cli_evidence = self.stage_cli_release()
+
+    def stage_cli_release(self):
+        """Standalone CLI release assets published beside the component ZIP."""
+        names = cli_release.asset_names(self.fixture.config["cli"])
+        entries = []
+        for key in ("macos-universal", "windows-x64", "windows-arm"):
+            archive = self.root / "dist" / names[key]
+            archive.parent.mkdir(parents=True, exist_ok=True)
+            with zipfile.ZipFile(archive, "w", zipfile.ZIP_DEFLATED) as packed:
+                packed.writestr(key, key.encode("utf-8"))
+            entries.append({"asset": names[key], "path": "dist/" + names[key],
+                            "sha256": release_assets.sha256(archive),
+                            "bytes": archive.stat().st_size, "targets": [],
+                            "apple_signing": {"performed": False}})
+        evidence = self.root / "build/cli-release.json"
+        evidence.parent.mkdir(parents=True, exist_ok=True)
+        evidence.write_text(json.dumps({
+            "schema": 1, "cli": self.fixture.config["cli"],
+            "version": self.fixture.config["version"], "commit": self.revision,
+            "apple_signing": {"performed": False}, "assets": entries}))
+        return evidence
+
+    def cli_asset_names(self):
+        names = cli_release.asset_names(self.fixture.config["cli"])
+        return [names[key] for key in ("macos-universal", "windows-x64", "windows-arm")]
 
     def save(self):
         self.evidence.write_text(json.dumps(self.report))
@@ -66,7 +93,8 @@ class ReleaseAssetsTests(unittest.TestCase):
         with patch.dict("os.environ", {}, clear=True):
             assets = self.verify()
         self.assertEqual([path.name for path in assets],
-                         ["example-component.zip", "example-component.acceptance.json"])
+                         ["example-component.zip", *self.cli_asset_names(),
+                          "example-component.acceptance.json"])
 
     def test_false_finished_wrong_commit_and_source_shaped_host_are_rejected(self):
         original = copy.deepcopy(self.report)
@@ -254,6 +282,22 @@ class ReleaseAssetsTests(unittest.TestCase):
             },
         }
         manifest["windows_signing"] = signing
+        # The standalone Windows ARM64 CLI is signed by a second central call in
+        # the same run, so its manifest carries its own evidence.
+        arm = copy.deepcopy(signing)
+        arm64 = self.report["steps"]["cli_test_windows-arm64"]["details"]
+        arm64["binary_sha256"] = "6" * 64
+        arm.update(unsigned_artifact_id="567890", signed_artifact_id="678901",
+                   unsigned_artifact_digest="3" * 64, signed_artifact_digest="4" * 64,
+                   unsigned_binary_sha256="5" * 64, binary_sha256=arm64["binary_sha256"])
+        arm["unsigned_artifact_metadata"].update(
+            id="567890", digest="3" * 64, name="windows-unsigned-arm64-789012-2")
+        arm["signed_artifact_metadata"].update(
+            id="678901", digest="4" * 64, name="windows-signed-789012-2-arm64")
+        arm["evidence"]["source"].update(artifact_id="567890", artifact_sha256="3" * 64)
+        arm["evidence"]["files"][0].update(original_sha256="5" * 64,
+                                           signed_sha256=arm64["binary_sha256"])
+        arm64["windows_signing"] = arm
         self.report["windows_signing_required"] = True
         self.report["steps"]["windows_signing"] = {"status": "passed", "details": signing}
         (self.root / "release-policy.json").write_text(json.dumps({
@@ -265,7 +309,7 @@ class ReleaseAssetsTests(unittest.TestCase):
         self.report["artifact"] = self.report["assets"][0]
         self.save()
         with patch.dict("os.environ", {}, clear=True):
-            self.assertEqual(len(self.verify()), 2)
+            self.assertEqual(len(self.verify()), 2 + len(self.cli_asset_names()))
         signing["signed_artifact_metadata"]["digest"] = "0" * 64
         self.save()
         with self.assertRaisesRegex(ValueError, "artifact metadata"):
@@ -306,7 +350,7 @@ class ReleaseAssetsTests(unittest.TestCase):
 
     def test_signed_publication_requires_proof_and_separate_final_host(self):
         signing, proof = self.signed_assets()
-        self.assertEqual(len(self.verify(signed=True)), 4)
+        self.assertEqual(len(self.verify(signed=True)), 4 + len(self.cli_asset_names()))
         original = copy.deepcopy(proof)
         for section, field, value in (
                 ("notarization", "status", "Rejected"), ("notarization", "submissionUUID", "bad"),
@@ -390,7 +434,7 @@ class ReleaseAssetsTests(unittest.TestCase):
     def test_failed_or_unexecuted_acceptance_never_mutates_refs_or_releases(self):
         baseline = copy.deepcopy(self.report)
         for check in ("assembly", "package", "compile", "source_host", "compiled_host",
-                      "cli_test_macos-x64", "cli_test_macos-arm64", "cli_test_windows-x64"):
+                      *("cli_test_" + target for target in release_assets.CLI_TARGETS)):
             for status in ("failed", "not_run"):
                 self.report = copy.deepcopy(baseline)
                 self.report["steps"][check]["status"] = status

@@ -1,10 +1,12 @@
 {
   "schema": 1,
-  "initialized": false,
-  "repository": "4d-component-template",
-  "namespace": "TemplateCLI",
-  "cli": "component-cli",
-  "language": null,
-  "feature": "Deterministic UTF-8 greeting example",
-  "version": "0.1.0"
+  "initialized": true,
+  "repository": "Qwen3-TTS",
+  "namespace": "Qwen3TTS",
+  "cli": "qwen3-tts",
+  "language": "rust",
+  "feature": "Qwen3-TTS speech synthesis through a bundled native CLI worker",
+  "version": "0.1.0",
+  "feature_class": "TTS",
+  "cli_package": "qwen3-tts-cli"
 }

@@ -65,25 +65,25 @@ def available(root, repository, tag):
 
 
 FETCH_ATTEMPTS = 3
+FETCH_DELAY = 2.0
 
 
-def fetch_main(root, attempts=FETCH_ATTEMPTS):
-    """Refresh origin/main for the ancestry check before tag creation.
+def fetch_main(root):
+    """Refresh origin/main for the ancestry check, retrying transport flakes.
 
-    The fetch only reads the remote and runs before any reference exists, so a
-    transient network failure is retried a bounded number of times instead of
-    discarding a fully validated release; the last failure still propagates.
+    A transient network error must not discard a release whose signing,
+    notarization and host acceptance already passed. Exhaustion still fails.
     """
-    arguments = ["git", "fetch", "--no-tags", "origin",
-                 "+refs/heads/main:refs/remotes/origin/main"]
-    for attempt in range(attempts):
+    for attempt in range(FETCH_ATTEMPTS):
+        if attempt:
+            time.sleep(FETCH_DELAY)
         try:
-            subprocess.run(arguments, cwd=root, check=True, capture_output=True, text=True)
-            return
-        except subprocess.CalledProcessError:
-            if attempt + 1 == attempts:
-                raise
-            time.sleep(5 * (attempt + 1))
+            return subprocess.run(["git", "fetch", "--no-tags", "origin",
+                                   "+refs/heads/main:refs/remotes/origin/main"],
+                                  cwd=root, check=True)
+        except subprocess.CalledProcessError as error:
+            last = error
+    raise last
 
 
 def create_tag(root, repository, tag, revision):

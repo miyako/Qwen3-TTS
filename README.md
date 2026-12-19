@@ -1,121 +1,31 @@
-# 4D CLI component template
+# Qwen3-TTS
 
-An agent-ready **real 4D component project** wrapping a native CLI on macOS and
-Windows. Choose **Go, Rust or C++**; initialization keeps only that starter.
-The working greeting example uses the same deterministic UTF-8 JSON protocol in
-each language. Replace the example with your feature, not the generic adapter.
+A real 4D component that turns text into speech **on your own machine**, using
+[Qwen3-TTS](https://github.com/QwenLM/Qwen3-TTS) through a native command line
+tool bundled inside the component. There is no plug-in to install, no API key
+and no audio leaves the machine; only the optional model download uses the
+network.
 
-## Start here: THINK / ASK → RUN
-
-Read [AGENTS.md](AGENTS.md), the canonical detailed implementation/acceptance
-playbook. Resolve exact GitHub identity/case, one language, an independent unique
-namespace, CLI basename and feature semantics **before** initialization.
-Do not initialize the original template repository; check its actual remote
-using the playbook's identity rules.
-
-For Copilot, the short [.github/copilot-instructions.md](.github/copilot-instructions.md)
-points to that guide; the task-specific
-[4d-cli-component skill](.github/skills/4d-cli-component/SKILL.md) uses the
-[official project skill convention](https://docs.github.com/en/copilot/how-tos/copilot-cli/customize-copilot/add-skills).
-Supported clients select relevant skills, but file presence does not guarantee
-session discovery/invocation. In Copilot CLI, `/skills reload` and
-`/skills info 4d-cli-component` inspect discovery; these are slash commands, not
-shell commands. Read the playbook directly if the client does not load the skill.
-
-Follow the dedicated [workflow-building phase](AGENTS.md#workflow-adoption-and-reference-boundaries)
-after initialization; inherited YAML alone does not complete repository setup.
-
-## Use this template
-
-Click **Use this template → Create a new repository**, then prompt your agent:
-
-> Implement a 4D component in this repository that [FEATURE]. Use [Go/Rust/C++],
-> unique class namespace [NAMESPACE], CLI basename [CLI_NAME], and these
-> constraints: [DEPENDENCIES, LICENSE, LIMITS, ERROR BEHAVIOR]. Follow AGENTS.md,
-> initialize the exact destination repository name, implement the feature and
-> its host API/docs/tests, and deliver a compiled component release. Report
-> unvalidated platforms and required setup honestly.
-
-For a local package rather than publication, say so explicitly. Unsigned local
-free tool4d acceptance needs no signing secret, license activation, tag/release
-or repository settings. Partial local validation is **NOT release ready**.
-
-```sh
-python3 scripts/initialize.py --repository hello-tools --namespace AcmeHello \
-  --cli hello-cli --language go --feature "The requested feature"
+```4d
+$tts:=cs.Qwen3TTS.TTS.new()
+$result:=$tts.synthesize(New object("text"; "Hello from 4D."; \
+	"language"; "English"; "speaker"; "Vivian"; "outputFile"; "speech.wav"))
 ```
 
-The repository argument is the **exact new GitHub repository basename**, not
-`owner/name`, the worktree name or this template's original name. Validation
-allows ASCII letters/digits/`_`/`-` up to 80 characters, namespace identifiers
-up to 31 characters, and lowercase CLI letters/digits/`-` up to 63 characters.
-Namespace uniqueness across a host's components is the user's responsibility.
+## What you get
 
-Initialization renames the component root, project, catalog name/UUID, XML
-namespace, CLI identity/manifests, class docs, README samples, host fixtures and
-package metadata. Workflows derive paths/asset names from `template.json`.
-It stages/validates replacements first, preserves binary icons and keeps only
-the selected `cli/`. Identical reruns are unchanged; conflicting reconfiguration
-requires a fresh template. **The feature description is recorded, not automatically
-implemented.** Read [AGENTS.md](AGENTS.md) for the end-to-end agent workflow.
+| | |
+| --- | --- |
+| Host API | `cs.Qwen3TTS.TTS` — `synthesize`, `voices`, `models`, `devices`, `doctor`, `version` |
+| Voice modes | `custom` (nine preset speakers), `design` (describe a voice), `clone` (reference audio) |
+| Languages | Chinese, English, Japanese, Korean, German, French, Russian, Portuguese, Spanish, Italian |
+| Output | `.wav`, 8–192 kHz, 16/24-bit, mono or stereo |
+| macOS | universal executable (Apple silicon + Intel), macOS 12+ |
+| Windows | `x64` executable; select `Windows-x64` explicitly in the constructor |
+| Model size | 0.6B (default, ~2.5 GB) or 1.7B (~4.5 GB), downloaded on demand |
 
-After initialization, optional `scripts/rename_feature.py --root . --class NAME`
-rewrites only the known Greeting identity/configuration registry. It does **not**
-implement the new API or protocol. Follow the playbook's full replacement
-inventory, including build smoke tests, host assertions and completion metadata.
-
-The uninitialized template is **not releasable** and normal template CI does not
-install three unrelated language toolchains.
-
-Before initialization or workflow tests, install the pinned development parser
-(preferably in a virtual environment) and validate the inherited contract:
-
-```sh
-python3 -m pip install -r tooling/requirements-workflow.txt
-python3 scripts/workflow_contract.py --root .
-```
-
-See [the enforced `workflow-contract.json` configuration](AGENTS.md#enforced-generated-contract-and-bounded-configuration)
-and [release entry points and handoff rules](AGENTS.md#release-entry-points-handoff-and-bounded-waiting).
-
-### Workflow setup is an adoption gate
-
-Keep exactly **Build**, **Bump version**, **CI**, with files `build.yml`,
-`bump-version.yml`, `ci.yml`. Compare the
-[component reference](https://github.com/miyako/shadow/actions) and
-[CLI/dependency reference](https://github.com/miyako/docling-4d/actions)
-semantically, not by copying their YAML: the
-[playbook comparison](AGENTS.md#workflow-adoption-and-reference-boundaries)
-explains their differences and separates standalone CLI and component duties.
-Preserve immutable Build provenance, nonpublishing CI and source-only Bump
-version; the three names do not imply automatic chaining.
-
-An initialized destination with an Apple release workflow must have the six
-repository Actions secret names listed below **even when its current signing
-policy is unsigned**. Initialization cannot inherit/provision them. After
-the workflow files reach the default branch through authorized review, run:
-
-```sh
-python3 scripts/workflow_contract.py --root . --repository OWNER/REPOSITORY
-```
-
-This opt-in read-only check validates local semantics/checkout origin, the canonical
-GitHub repository, exactly four active registered workflows (the three release
-workflows plus the non-release Windows signing canary), default-branch
-workflow blob hashes matching local files and the six secret names/timestamps.
-Missing/renamed/disabled/extra/stale workflows or missing
-secret names produce failed JSON and exit 2; access errors fail explicitly.
-Without `--repository`, validation stays offline, including in ordinary CI.
-The live report separates `workflow_setup_ready` from `release_ready:false`;
-names cannot prove credential validity, signing or runtime acceptance.
-Matching workflow files do not establish runtime acceptance of the full local revision.
-
-Use the [user-owned credential setup guide](AGENTS.md#user-owned-credential-setup-and-reuse)
-and the bundled helper in the user's terminal, then repeat the name-only check.
-Agents never read/upload credential values or execute Keychain/setup commands.
-Missing names leave setup incomplete, not silently optional or bypassed by an
-unsigned release. Local unsigned acceptance and nonpublishing CI still need no
-credentials. Setup does not change signing policy or authorize publication.
+Text-to-speech needs the model weights, which are **not** shipped in the
+component ZIP. Install them once per machine (see [Models](#models)).
 
 ## Requirements and specifications
 
@@ -123,151 +33,222 @@ credentials. Setup does not change signing policy or authorize publication.
 | --- | --- |
 | 4D source | Project compatibilityVersion 2060; 4D 20.7 LTS tool4d used locally |
 | Host installation | Dependency manager GitHub support: 20 R6 or later / compatible current LTS; confirm your release |
-| macOS CLI | macOS 12+ with pinned Go 1.26; Rust/C++ deploy to 11+; universal x86_64 + arm64; follow your 4D host's requirements |
+| macOS CLI | macOS 12+; universal x86_64 + arm64; Metal acceleration when available |
 | Windows CLI | x64, hosted Windows Server 2022; explicitly select `Windows-x64` in the API |
 | Windows ARM64 | No native CLI artifact or verified native 4D compiler target; x64 emulation is not a supported/tested promise |
-| Go | CI 1.26.10 (source minimum 1.23), stdlib only, CGO disabled |
-| Rust | CI 1.99.1, edition 2021, std only |
-| C++ | C++17/CMake, hosted Xcode/MSVC, static Windows CRT |
+| Rust | CI 1.99.1, edition 2021, `candle` inference |
 | Python | 3.10+ locally, CI 3.12 |
 
-Only the selected language is built. Pins are a starting point, not a security
-support promise: update deliberately and repeat checks. GitHub services runner
-images/Xcode/MSVC, so compiler patch versions are not immutable.
 `package.json` is name/version metadata, not a Node application.
 
-## Architecture and exposed API
+## Install
 
-### Choose the architecture, not a hybrid
+These instructions install the **CLI-backed component and its bundled
+executable**, not a native 4D plug-in. Component packaging and Dependency
+manager installation do not install a plug-in in the host.
 
-| Choice | Execution and installation |
-| --- | --- |
-| **CLI-backed component: this template** | Host code calls component classes, which launch a bundled native CLI in a separate process through `4D.SystemWorker`. Install the component via the Dependency manager or `Components/`; its executable ships in `Resources/bin/`. |
-| **Native 4D plug-in: separate architecture** | Native code integrates through the 4D plug-in SDK. Install the plug-in in the host using 4D's supported plug-in installation mechanism, not inside a component. |
-
-If native 4D SDK integration is required, choose the separate host-installed
-plug-in architecture and make its host installation and compatibility requirements
-explicit. Do not generate or recommend a component-over-plug-in hybrid as a
-self-contained component solution. A component cannot privately load or deploy
-a 4D plug-in; wrapping plug-in commands cannot hide, eliminate or satisfy the
-host plug-in installation requirement. This is a deployment boundary, not a
-blanket restriction on host code calling commands from an installed plug-in:
-such a plug-in remains an explicit host dependency.
-See the canonical [architecture-selection rules](AGENTS.md#architecture-and-deployment-boundary).
-
-```text
-template.json                         initialization/release identity
-cli/                                  one selected language implementation
-component/<repository>/
-  Project/<repository>.4DProject       real 4D anchor
-  Project/Sources/Classes/
-    _CLI.4dm                          generic resource resolver
-    _Process.4dm                      generic quoting/execution/status adapter
-    Greeting.4dm                      replaceable feature API
-  Project/Sources/Methods/_CaptureError.4dm
-  Documentation/Classes/*.md           class contracts
-  Resources/logo.png + logo.svg        copied from assets/ by the build
-  Resources/bin/macOS/<cli>            assembled universal executable
-  Resources/bin/Windows/<cli>.exe      x64 executable
-tooling/compiler/                     real Compile project driver
-tests/host/                           namespaced host runtime fixture
-tests/host/contract.json              feature/execution host assertion registry
-tests/cli-contract.json               configurable native CLI smoke vectors
-scripts/                              initialize/build/compile/package/test
-```
-
-The **component/project/catalog/package/release ZIP name MUST equal the repository
-basename** for dependency-manager releases. Namespace is independent:
-`settings.4DSettings` is XML with
-`<general component_classStore_name="TemplateCLI"/>`.
-Host code uses `cs.TemplateCLI.Greeting`; internal code uses `cs.Greeting`.
-4D shares classes through the namespace: underscores are internal **by
-convention**, not private access or an exported-class manifest.
-
-Class docs:
-[Greeting](component/4d-component-template/Documentation/Classes/Greeting.md),
-[_CLI](component/4d-component-template/Documentation/Classes/_CLI.md),
-[_Process](component/4d-component-template/Documentation/Classes/_Process.md).
-The actual compiler generates `Resources/en.lproj/syntaxEN.json`, preventing
-stale completion metadata.
-
-### Working host sample
-
-After installation, use your initialized namespace:
-
-```4d
-var $tool : cs.TemplateCLI.Greeting
-var $result : Object
-var $target : Text
-$target:="macOS-universal"
-If (Is Windows)
-  $target:="Windows-x64"
-End if
-$tool:=cs.TemplateCLI.Greeting.new($target)
-$result:=$tool.greet("4D")
-If ($result.ok)
-  ALERT($result.value.message)  // Hello, 4D!
-Else
-  ALERT($result.error.code+": "+$result.error.message)
-End if
-```
-
-Calls are synchronous with a 30-second process timeout. Success preserves
-`{ok:true,stdout,stderr,exitCode:0,value}`. Failure has `ok:false`,
-`error:{code,message{,details}}`; process output/status are retained when
-available, while prelaunch errors do not invent an exit code.
-Missing executable, unsupported target/platform, invalid argument, launch
-failure, abnormal termination, nonzero CLI status and malformed protocol are
-explicit. Nonempty stderr alone is not failure. No PATH fallback, runtime
-download, unchecked chmod or global host error handler.
-
-### CLI contract
-
-UTF-8, exactly one JSON line, LF on both systems, protocol version 1:
-
-| Invocation | Status / stdout / stderr |
-| --- | --- |
-| `component-cli greet --name "4D"` | 0 / `{"protocol":1,"message":"Hello, 4D!"}` + LF / empty |
-| `component-cli --version` | 0 / `{"protocol":1,"version":"0.1.0"}` + LF / empty |
-| Invalid/unknown/missing/duplicate args, empty or malformed UTF-8 name | 2 / empty / error JSON below + LF |
-
-```json
-{"protocol":1,"error":{"code":"invalid_arguments","message":"expected greet --name <non-empty UTF-8 name> or --version"}}
-```
-
-No shell is used. `4D.SystemWorker.new` takes **command-line Text**, not argv
-Collection. Each literal argument/path is quoted; File/Folder virtual Resources
-paths are expanded with actual 4D APIs. stdin closes immediately. UTF-8 names,
-spaces, quotes, backslashes, newlines and metacharacters are data. Windows CRT
-and 4D macOS parsing require real native round-trip checks, not shell tests.
-Add an explicit Blob mode if your future feature returns binary output.
-
-## Install after release
-
-These instructions install the **CLI-backed component and its bundled executable**,
-not a native 4D plug-in. Component packaging and Dependency manager installation
-do not install a plug-in in the host or satisfy that separate requirement.
-
-In the host's Dependency manager add **GitHub** dependency `OWNER/REPOSITORY`
-and choose the released tag/version. The asset must be exactly `REPOSITORY.zip`.
-Alternatively declare in the host's `Project/Sources/dependencies.json`:
+In the host's Dependency manager add **GitHub** dependency `miyako/Qwen3-TTS`
+and choose the released tag/version. The asset must be exactly `Qwen3-TTS.zip`.
+Alternatively declare it in the host's `Project/Sources/dependencies.json`:
 
 ```json
 {
   "version": 2100,
   "dependencies": {
-    "hello-tools": {"github": "OWNER/hello-tools", "tag": "0.1.0"}
+    "Qwen3-TTS": {"github": "miyako/Qwen3-TTS", "tag": "0.1.0"}
   }
 }
 ```
 
-Reload the host and use your namespace. Manual installation: unzip and copy
-`REPOSITORY.4dbase` into the host's `Components/` folder.
-Local source dependencies point at the component package root, not the anchor.
-`tests/host/environment4d.json` documents this mapping; automated runtime checks
-install an isolated copy under `Components/` to test actual component loading.
+Reload the host and build a toolbar button, menu item or `On Startup` method
+around the class. Manual installation: unzip and copy `Qwen3-TTS.4dbase` into the
+host's `Components/` folder.
 
-### Release versions and Dependency Manager tags
+## Models
+
+The component asks the bundled tool whether a model is installed before it
+synthesises anything. Check, then download:
+
+```sh
+# the CLI lives inside the installed component
+"/path/to/host/Components/Qwen3-TTS.4dbase/Resources/bin/macOS/qwen3-tts" models list
+"/path/to/host/Components/Qwen3-TTS.4dbase/Resources/bin/macOS/qwen3-tts" models download 0.6B-CustomVoice
+```
+
+On Windows the executable is `Resources\bin\Windows\qwen3-tts.exe`.
+
+| Model | Use |
+| --- | --- |
+| `0.6B-CustomVoice` | **Default.** Preset speakers, 10 languages, fastest |
+| `1.7B-CustomVoice` | Same modes, higher quality, slower |
+| `0.6B-Base`, `1.7B-Base` | Voice cloning with reference audio |
+| `1.7B-VoiceDesign` | Voice from a written description |
+
+Weights go to `~/Library/Application Support/Qwen3TTS/models` on macOS and
+`%APPDATA%\Qwen3TTS\models` on Windows. Pass `cacheFolder` (or `--cache-dir`
+on the command line) to keep several sets side by side. Downloads are resumable;
+interrupting one is safe. The models are licensed by their publisher — see
+[Licensing and provenance](#licensing-and-provenance).
+
+## Use from 4D
+
+```4d
+var $tts : cs.Qwen3TTS.TTS
+var $result : Object
+var $target : Text
+$target:="macOS-universal"
+If (Is Windows)
+	$target:="Windows-x64"
+End if
+$tts:=cs.Qwen3TTS.TTS.new($target)
+
+// What is installed, and what can this machine do?
+$result:=$tts.doctor(""; False)
+If ($result.ok)
+	ALERT(JSON Stringify($result.value))
+End if
+
+$result:=$tts.synthesize(New object(\
+	"text"; "4D now speaks. こんにちは。"; \
+	"language"; "English"; \
+	"speaker"; "Vivian"; \
+	"outputFile"; Folder(fk desktop folder).file("speech.wav").path; \
+	"overwrite"; True))
+If ($result.ok)
+	ALERT("Wrote "+$result.value.path)
+Else
+	ALERT($result.error.code+": "+$result.error.message)
+End if
+```
+
+Pick a voice from `$tts.voices("")` (nine presets), describe one with
+`"mode"; "design"` and `"instruct"; "a calm, low-pitched narrator"`, or clone
+one with `"mode"; "clone"`, `"refAudio"` and `"refText"`.
+
+Calls are synchronous: the calling process blocks until the audio is written.
+`timeout` (seconds, default 900) bounds the process; synthesis of a paragraph
+usually takes a few seconds on Apple silicon and longer on CPU. Run long jobs in
+a worker if the host must stay responsive.
+
+| Method | Purpose |
+| --- | --- |
+| `version() : Object` | protocol 1 and the component version |
+| `models(cacheFolder : Text; installedOnly : Boolean) : Object` | The five models with `installed`, `bytes`, `missing` |
+| `voices(cacheFolder : Text) : Object` | Speakers, languages and modes |
+| `devices(kind : Text; cacheFolder : Text) : Object` | `"inference"` or `"audio"` devices |
+| `doctor(cacheFolder : Text; deep : Boolean) : Object` | Environment report; `deep` also runs a test synthesis |
+| `synthesize(options : Object) : Object` | Writes a WAV file from text |
+
+The full option list, result schema and error table are in
+[TTS](component/Qwen3-TTS/Documentation/Classes/TTS.md).
+
+Success is `{ok:true, stdout, stderr, exitCode:0, value}`. Failure is
+`{ok:false, error:{code, message{, details}}}` with `stdout`/`stderr`/`exitCode`
+retained when a process ran. `MODEL_NOT_INSTALLED` means "download the model";
+`invalid_argument` means the host passed a missing or wrongly typed option and
+`error.details.field` names it. Missing executable, unsupported target, launch
+failure, abnormal termination, nonzero CLI status and malformed protocol are all
+explicit; nonempty stderr alone is not failure. There is no PATH fallback,
+runtime download, unchecked chmod or global host error handler.
+
+## Verify the installation
+
+[examples/speech](examples/speech) is a headless host project that synthesises
+one sentence with the installed component and writes a WAV file. It contains a
+`Speak` startup method, its `dependencies.json` entry and nothing else, so it is
+also the smallest useful template for your own button or startup method.
+
+```sh
+python3 scripts/demo_speech.py --root . \
+  --tool4d /path/to/tool4d --keep ~/Desktop/qwen3-tts-demo.wav
+```
+
+The script stages a throw-away copy of the example plus the component, runs
+`--startup-method=Speak`, then checks the report and the RIFF/WAVE header of the
+generated audio. A successful run ends with `"success": true`, a byte count and
+the measured `duration`. Run it after installing a model: `invalid_argument`
+means the request is incomplete, and `MODEL_NOT_INSTALLED` means the model is
+still missing.
+
+## CLI
+
+The component is a thin wrapper: everything is available from the command line
+as well, which makes batch synthesis and CI checks easy.
+
+| Invocation | Status / stdout / stderr |
+| --- | --- |
+| `qwen3-tts --version` | 0 / `{"protocol":1,"version":"0.1.0"}` + LF / empty |
+| `qwen3-tts voices list --json` | 0 / speaker, language and mode catalog / empty |
+| `qwen3-tts models list --json` | 0 / five models with `installed` / empty |
+| `qwen3-tts synthesize --input script.txt --language English --output out.wav` | 0 / result JSON with `--json` / empty |
+| Unknown model | 4 / empty / error JSON with `MODEL_NOT_FOUND` |
+| Missing or uninstalled model | 4 / empty / error JSON with `MODEL_NOT_INSTALLED` |
+
+UTF-8, exactly one JSON object per response, LF on both systems, protocol
+version 1:
+
+```json
+{"protocol":1,"success":false,"error":{"code":"MODEL_NOT_INSTALLED","details":{},"message":"model '0.6B-CustomVoice' is not installed in …","recoverable":true}}
+```
+
+Results go to stdout, machine-readable errors to stderr. Exit status: `2`
+invalid arguments, `4` model not installed/not found, `5` model corrupt, `6`
+download failed, `7` synthesis failed, `8` audio output failed.
+
+No shell is used. `4D.SystemWorker.new` takes **command-line Text**, not an argv
+collection; each literal argument is quoted, and text is handed over as a
+UTF-8 file so spaces, quotes, newlines and non-ASCII text are always data.
+
+## Architecture
+
+| Choice | Execution and installation |
+| --- | --- |
+| **CLI-backed component: this repository** | Host code calls component classes, which launch a bundled native CLI in a separate process through `4D.SystemWorker`. Install the component via the Dependency manager or `Components/`; its executable ships in `Resources/bin/`. |
+| **Native 4D plug-in: separate architecture** | Native code integrates through the 4D plug-in SDK. Install the plug-in in the host using 4D's supported plug-in installation mechanism, not inside a component. |
+
+Voice synthesis needs a sizeable inference runtime, so it belongs in the
+standalone CLI process: the host stays free of native 4D SDK integration, and the
+same binary is reusable from a shell. See the canonical
+[architecture-selection rules](AGENTS.md#architecture-and-deployment-boundary).
+
+```text
+template.json                          release identity and feature registry
+cli/                                   Rust implementation of qwen3-tts
+component/Qwen3-TTS/
+  Project/Qwen3-TTS.4DProject           real 4D anchor
+  Project/Sources/Classes/
+    _CLI.4dm                           generic resource resolver
+    _Process.4dm                       generic quoting/execution/status adapter
+    TTS.4dm                            the feature API
+  Project/Sources/Methods/_CaptureError.4dm
+  Documentation/Classes/*.md            class contracts
+  Resources/logo.png + logo.svg         copied from assets/ by the build
+  Resources/bin/macOS/qwen3-tts         assembled universal executable
+  Resources/bin/Windows/qwen3-tts.exe   x64 executable
+  Resources/licenses/                   redistribution notices
+tooling/compiler/                       real Compile project driver
+tests/host/                             namespaced host runtime fixture
+tests/host/contract.json                feature/execution host assertion registry
+tests/cli-contract.json                 native CLI smoke vectors
+scripts/                                initialize/build/compile/package/test
+```
+
+The **component/project/catalog/package/release ZIP name MUST equal the repository
+basename** for dependency-manager releases. Namespace is independent:
+`settings.4DSettings` is XML with
+`<general component_classStore_name="Qwen3TTS"/>`.
+Host code uses `cs.Qwen3TTS.TTS`; internal code uses `cs.TTS`.
+4D shares classes through the namespace: underscores are internal **by
+convention**, not private access or an exported-class manifest.
+
+Class docs:
+[TTS](component/Qwen3-TTS/Documentation/Classes/TTS.md),
+[_CLI](component/Qwen3-TTS/Documentation/Classes/_CLI.md),
+[_Process](component/Qwen3-TTS/Documentation/Classes/_Process.md).
+The actual compiler generates `Resources/en.lproj/syntaxEN.json`, preventing
+stale completion metadata.
+
+## Release versions and Dependency Manager tags
 
 Use **prefix-free component versions and tags**: `0.1.0`, not `v0.1.0`.
 The version in `template.json`/`package.json`, new release tag and signing proof
@@ -290,6 +271,47 @@ downgrades, but emits only prefix-free new tags for newly accepted builds.
 There is no automatic aliasing, retagging or reuse of old acceptance/signing
 proofs. Consumers pinned to old tags must be migrated explicitly. Upstream
 Actions versions and historical external release links are unchanged.
+
+## Maintainers: repository setup and workflows
+
+Read [AGENTS.md](AGENTS.md) for the canonical implementation and acceptance
+playbook before changing the CLI, the class API, host fixtures or workflows.
+Before workflow changes, install the pinned development parser and validate the
+enforced contract:
+
+```sh
+python3 -m pip install -r tooling/requirements-workflow.txt
+python3 scripts/workflow_contract.py --root .
+```
+
+Keep exactly **Build**, **Bump version**, **CI**, plus the non-release Windows
+signing canary: `build.yml`, `bump-version.yml`, `ci.yml` and
+`windows-signing.yml`, selected by `workflow-contract.json`. Preserve immutable
+Build provenance, nonpublishing CI and source-only Bump version; the names do not
+imply automatic chaining. See the
+[playbook comparison](AGENTS.md#workflow-adoption-and-reference-boundaries) and
+[release entry points](AGENTS.md#release-entry-points-handoff-and-bounded-waiting).
+
+An Apple release workflow needs the six repository Actions secret names below
+**even when the current signing policy is unsigned**. After the workflow files
+reach the default branch through authorized review, run:
+
+```sh
+python3 scripts/workflow_contract.py --root . --repository OWNER/REPOSITORY
+```
+
+This opt-in read-only check validates local semantics/checkout origin, the
+canonical GitHub repository, exactly four active registered workflows,
+default-branch workflow blob hashes matching local files and the six secret
+names/timestamps. Missing/renamed/disabled/extra/stale workflows or missing
+secret names produce failed JSON and exit 2; access errors fail explicitly.
+Without `--repository`, validation stays offline, including in ordinary CI.
+The live report separates `workflow_setup_ready` from `release_ready:false`;
+names cannot prove credential validity, signing or runtime acceptance.
+
+Use the [user-owned credential setup guide](AGENTS.md#user-owned-credential-setup-and-reuse)
+and the bundled helper in your terminal, then repeat the name-only check. Agents
+never read/upload credential values or execute Keychain/setup commands.
 
 ## Build, validate and release
 

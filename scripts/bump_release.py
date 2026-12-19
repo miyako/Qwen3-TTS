@@ -144,13 +144,19 @@ def plan(root, version, repository=None):
         raise ValueError(f"missing supported CLI version surface: {source}")
 
     if config["language"] == "rust":
+        # The crate may be named after the executable, or after a distinct
+        # package identity when an upstream dependency already owns the
+        # executable's name (a Cargo.lock cannot hold two equal names).
+        package = config.get("cli_package") or config["cli"]
+        if not re.fullmatch(r"[a-z][a-z0-9-]{0,62}", package):
+            raise ValueError("cli_package must be a lowercase Cargo package name")
         for relative, header in (("cli/Cargo.toml", r"\[package\]"),
                                  ("cli/Cargo.lock", r"\[\[package\]\]")):
             before = read(relative)
             blocks = list(re.finditer(
                 r"(?ms)^" + header + r"[ \t]*\r?\n.*?(?=^\[|\Z)", before))
             own = [block for block in blocks if re.search(
-                r'^name\s*=\s*"' + re.escape(config["cli"]) + r'"\s*$', block[0], re.MULTILINE)]
+                r'^name\s*=\s*"' + re.escape(package) + r'"\s*$', block[0], re.MULTILINE)]
             if len(own) != 1:
                 raise ValueError(f"expected exactly one CLI package in {relative}")
             block = own[0]

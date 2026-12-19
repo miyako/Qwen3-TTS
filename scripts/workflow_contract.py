@@ -308,7 +308,11 @@ def validate(root=ROOT):
                   "windows_stage": ["preflight", "native"],
                   "windows_sign": ["preflight", "windows_stage"],
                   "windows_verify": ["preflight", "native", "windows_stage", "windows_sign"],
-                  "compile": ["preflight", "native", "windows_verify"],
+                  "windows_stage_arm64": ["preflight", "native"],
+                  "windows_sign_arm64": ["preflight", "windows_stage_arm64"],
+                  "windows_verify_arm64": ["preflight", "native", "windows_stage_arm64",
+                                           "windows_sign_arm64"],
+                  "compile": ["preflight", "native", "windows_verify", "windows_verify_arm64"],
                   "publish": ["preflight", "compile"]},
     }
     for name, document in documents.items():
@@ -328,12 +332,14 @@ def validate(root=ROOT):
             require(job.get("needs") == expected_jobs[name][job_name], "missing mandatory job dependency")
             permissions = ({"contents": "write"} if (name, job_name) in {
                 ("bump-version", "bump"), ("build", "publish")} else None)
-            if (name, job_name) == ("build", "windows_sign"):
+            if (name, job_name) in {("build", "windows_sign"), ("build", "windows_sign_arm64")}:
                 permissions = {"contents": "read", "actions": "read", "id-token": "write"}
-            elif (name, job_name) == ("build", "windows_verify"):
+            elif (name, job_name) in {("build", "windows_verify"), ("build", "windows_verify_arm64")}:
                 permissions = {"contents": "read", "actions": "read"}
             require(job.get("permissions") == permissions, "unexpected job write permission")
-            require(name == "ci" or (job_name in {"windows_sign", "windows_verify", "compile", "publish"}
+            require(name == "ci" or (job_name in {"windows_sign", "windows_verify",
+                                                  "windows_sign_arm64", "windows_verify_arm64",
+                                                  "compile", "publish"}
                                      and "if" in job)
                     or "if" not in job, "release jobs cannot bypass acceptance")
             require("continue-on-error" not in job, "job failure bypass prohibited")
@@ -480,6 +486,98 @@ def validate(root=ROOT):
                 "name": "cli-windows-release", "path": "build/windows-x64/*",
                 "if-no-files-found": "error", "retention-days": 7},
             "Windows verification must produce the exact manifest-bound native artifact")
+
+    # Windows ARM64 is published only as a standalone CLI asset: the component
+    # keeps the single Windows x64 executable because native Windows ARM64 4D is
+    # unsupported. The stages mirror the x64 flow exactly, including the run
+    # attempt binding, the central signer pin and the declared artifact suffix.
+    arm64_stage = build["jobs"]["windows_stage_arm64"]
+    require(arm64_stage.get("runs-on") == "windows-11-arm"
+            and arm64_stage.get("needs") == ["preflight", "native"]
+            and arm64_stage.get("outputs") == {
+                "artifact_id": "${{ steps.unsigned.outputs.artifact-id }}",
+                "artifact_digest": "${{ steps.unsigned.outputs.artifact-digest }}"},
+            "Windows ARM64 staging must expose upload-artifact ID and digest")
+    arm64_steps = arm64_stage["steps"]
+    require(len(arm64_steps) == 6
+            and arm64_steps[0].get("run") == "git config --global core.autocrlf false"
+            and arm64_steps[1].get("uses") == "actions/checkout@v4"
+            and arm64_steps[1].get("with") == {"ref": "${{ needs.preflight.outputs.source_sha }}",
+                                               "submodules": "recursive"}
+            and arm64_steps[2].get("uses") == "actions/setup-python@v5"
+            and arm64_steps[3].get("uses") == "actions/download-artifact@v4"
+            and arm64_steps[3].get("with") == {"name": "cli-windows-arm64",
+                                               "path": "build/windows-arm64"}
+            and arm64_steps[4].get("id") == "snapshot"
+            and arm64_steps[4].get("env") == {"RELEASE_SHA": "${{ needs.preflight.outputs.source_sha }}"}
+            and arm64_steps[4].get("run") ==
+            "python scripts/windows_signing.py snapshot --target windows-arm64"
+            and arm64_steps[5].get("id") == "unsigned"
+            and arm64_steps[5].get("with") == {
+                "name": "windows-unsigned-arm64-${{ github.run_id }}-${{ github.run_attempt }}",
+                "path": "build/windows-unsigned-arm64/${{ steps.snapshot.outputs.cli }}.exe",
+                "if-no-files-found": "error", "retention-days": 1}
+            and arm64_steps[5].get("uses") == "actions/upload-artifact@v4",
+            "Windows ARM64 signer input must be an exact, run-attempt-bound unsigned executable")
+    arm64_signer = build["jobs"]["windows_sign_arm64"]
+    require(arm64_signer.get("if") == "needs.preflight.outputs.windows_signing == 'true'"
+            and arm64_signer.get("uses") == (
+                "miyako/4d-windows-signing/.github/workflows/sign-windows.yml@" + signer_sha)
+            and arm64_signer.get("with") == {
+                "unsigned-artifact-id": "${{ needs.windows_stage_arm64.outputs.artifact_id }}",
+                "unsigned-artifact-digest": "${{ needs.windows_stage_arm64.outputs.artifact_digest }}",
+                # The suffix keeps both signings in one run from colliding on
+                # windows-signed-<run>-<attempt>.
+                "artifact-suffix": "arm64"},
+            "Windows ARM64 signing must call only the centrally authorized workflow")
+    arm64_verify = build["jobs"]["windows_verify_arm64"]
+    arm64_condition = (
+        "always() && needs.windows_stage_arm64.result == 'success' && "
+        "((needs.preflight.outputs.windows_signing == 'true' && needs.windows_sign_arm64.result == 'success') || "
+        "(needs.preflight.outputs.windows_signing == 'false' && needs.windows_sign_arm64.result == 'skipped'))"
+    )
+    require(arm64_verify.get("if") == arm64_condition
+            and arm64_verify.get("runs-on") == "windows-11-arm"
+            and arm64_verify.get("env") == {
+                "RELEASE_SHA": "${{ needs.preflight.outputs.source_sha }}",
+                "WINDOWS_SIGNING": "${{ needs.preflight.outputs.windows_signing }}",
+                "INPUT_UNSIGNED_ARTIFACT_ID": "${{ needs.windows_stage_arm64.outputs.artifact_id }}",
+                "INPUT_UNSIGNED_ARTIFACT_DIGEST": "${{ needs.windows_stage_arm64.outputs.artifact_digest }}",
+                "SIGNED_ARTIFACT_ID": "${{ needs.windows_sign_arm64.outputs.signed-artifact-id }}",
+                "SIGNED_ARTIFACT_DIGEST": "${{ needs.windows_sign_arm64.outputs.signed-artifact-digest }}",
+                "SIGNED_ARTIFACT_SUFFIX": "arm64",
+                "GITHUB_REPOSITORY_ID": "${{ github.repository_id }}",
+                "GITHUB_REPOSITORY_OWNER_ID": "${{ github.repository_owner_id }}",
+                "GITHUB_TOKEN": "${{ github.token }}"},
+            "Windows ARM64 verification must handle only signed success or policy-disabled skip")
+    arm64_verify_steps = arm64_verify["steps"]
+    require(len(arm64_verify_steps) == 8
+            and arm64_verify_steps[0].get("run") == "git config --global core.autocrlf false"
+            and arm64_verify_steps[1].get("uses") == "actions/checkout@v4"
+            and arm64_verify_steps[1].get("with") == {
+                "ref": "${{ needs.preflight.outputs.source_sha }}", "submodules": "recursive"}
+            and arm64_verify_steps[2].get("uses") == "actions/setup-python@v5"
+            and arm64_verify_steps[3].get("uses") == "actions/download-artifact@v4"
+            and arm64_verify_steps[3].get("with") == {"name": "cli-windows-arm64",
+                                                      "path": "build/windows-arm64"}
+            and arm64_verify_steps[4].get("if") == "needs.preflight.outputs.windows_signing == 'true'"
+            and arm64_verify_steps[4].get("uses") == "actions/download-artifact@v4"
+            and arm64_verify_steps[4].get("with") == {
+                "artifact-ids": "${{ needs.windows_sign_arm64.outputs.signed-artifact-id }}",
+                "path": "build/central-signed",
+                "merge-multiple": True}
+            and arm64_verify_steps[5].get("if") == "needs.preflight.outputs.windows_signing == 'false'"
+            and arm64_verify_steps[5].get("run") ==
+            "python scripts/windows_signing.py finalize --target windows-arm64"
+            and arm64_verify_steps[6].get("if") == "needs.preflight.outputs.windows_signing == 'true'"
+            and arm64_verify_steps[6].get("run") ==
+            "python scripts/windows_signing.py finalize --target windows-arm64"
+            " --signed-artifact build/central-signed"
+            and arm64_verify_steps[7].get("uses") == "actions/upload-artifact@v4"
+            and arm64_verify_steps[7].get("with") == {
+                "name": "cli-windows-arm64-release", "path": "build/windows-arm64/*",
+                "if-no-files-found": "error", "retention-days": 7},
+            "Windows ARM64 verification must produce the exact manifest-bound native artifact")
     compile_job = build["jobs"]["compile"]
     # Explicit fail-closed need-success conditions: a skipped windows_sign
     # (unsigned policy) propagates its skip through the dependency chain, so
@@ -487,7 +585,8 @@ def validate(root=ROOT):
     # still requiring every need to have actually succeeded.
     compile_condition = ("always() && needs.preflight.result == 'success' && "
                          "needs.native.result == 'success' && "
-                         "needs.windows_verify.result == 'success'")
+                         "needs.windows_verify.result == 'success' && "
+                         "needs.windows_verify_arm64.result == 'success'")
     publish_condition = ("always() && needs.preflight.result == 'success' && "
                          "needs.compile.result == 'success'")
     require(compile_job.get("if") == compile_condition,
@@ -497,11 +596,27 @@ def validate(root=ROOT):
                          and step.get("with", {}).get("path") == "build/windows-x64"]
     require(windows_downloads == ["cli-windows-release"],
             "component assembly must consume the verified Windows release artifact")
+    arm64_downloads = [step["with"]["name"] for step in compile_job["steps"]
+                       if step.get("uses") == "actions/download-artifact@v4"
+                       and step.get("with", {}).get("path") == "build/windows-arm64"]
+    require(arm64_downloads == ["cli-windows-arm64-release"],
+            "CLI release staging must consume the verified Windows ARM64 release artifact")
     require(compile_job["env"].get("RELEASE_SHA") == "${{ needs.preflight.outputs.source_sha }}"
             and compile_job["env"].get("RELEASE_TAG") == "${{ needs.preflight.outputs.release_tag }}",
             "compiler/signing environment must use the version SHA/tag")
     command(compile_job, "ci_config.py validate")
     command(compile_job, "ci_config.py download-tool4d")
+    # The standalone CLI ZIPs are staged from the same revision and published
+    # into dist/ only after the component acceptance gate has passed.
+    release_steps = [index for index, step in enumerate(compile_job["steps"])
+                     if "cli_release.py" in step.get("run", "")]
+    require([compile_job["steps"][index].get("run") for index in release_steps] == [
+        "python scripts/cli_release.py",
+        "python scripts/cli_release.py --publish-stage"],
+        "CLI release assets must be staged before acceptance and published after it")
+    require(release_steps[0] < min(index for index, step in enumerate(compile_job["steps"])
+                                  if "accept_hosted.py" in step.get("run", "")) < release_steps[1],
+            "CLI release staging must precede, and publication follow, final acceptance")
     acceptance = [step for step in compile_job["steps"] if "scripts/accept_hosted.py" in step.get("run", "")]
     require(len(acceptance) == 2, "require separate unsigned/signed acceptance branches")
     for step, enabled in zip(acceptance, ("false", "true")):
@@ -552,15 +667,20 @@ def validate(root=ROOT):
         for job_name, job in jobs["jobs"].items():
             if not (name == "ci" and job_name == "native") and "uses" not in job:
                 expected_runner = ("macos-26" if job_name in {"assembly", "compile"} else
+                                   "windows-11-arm" if job_name in {"windows_stage_arm64",
+                                                                    "windows_verify_arm64"} else
                                    "windows-2022" if job_name in {"windows_stage", "windows_verify"}
                                    else "ubuntu-24.04")
                 require(job.get("runs-on") == expected_runner, "unsupported runner for the canonical profile")
             for step in job.get("steps", []):
                 if step.get("uses") == "actions/download-artifact@v4":
+                    signed_sources = {"windows_verify": "windows_sign",
+                                      "windows_verify_arm64": "windows_sign_arm64"}
                     require("if" not in step or
-                            (name == "build" and job_name == "windows_verify"
+                            (name == "build" and job_name in signed_sources
                              and step.get("with", {}).get("artifact-ids")
-                             == "${{ needs.windows_sign.outputs.signed-artifact-id }}"),
+                             == "${{ needs." + signed_sources[job_name]
+                             + ".outputs.signed-artifact-id }}"),
                             "mandatory artifact download cannot be skipped")
                 run = step.get("run", "")
                 require(not re.search(r"\bgh\s+release\s+(?:create|edit|upload)\b|\bgit\s+tag\b", run),

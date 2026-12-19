@@ -29,6 +29,8 @@ class ReleaseSourceTests(unittest.TestCase):
         self.origin = self.workspace / "origin.git"
         self.root.mkdir(parents=True)
         self.addCleanup(shutil.rmtree, self.workspace)
+        if not (ROOT / "cli-starters").is_dir():
+            raise unittest.SkipTest("template starter fixtures are removed in an initialized destination")
         for name in ("component", "cli-starters", "tests/host", ".github/workflows",
                      "scripts", "tooling"):
             shutil.copytree(ROOT / name, self.root / name)

@@ -9,10 +9,8 @@ import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
 STARTERS = ROOT / "cli-starters"
-ERROR = (
-    b'{"protocol":1,"error":{"code":"invalid_arguments","message":'
-    b'"expected greet --name <non-empty UTF-8 name> or --version"}}\n'
-)
+VERSION = b'{"protocol":1,"version":"0.1.0"}\n'
+UNKNOWN_MODEL_CODE = "MODEL_NOT_FOUND"
 
 
 def json_line(value):
@@ -78,6 +76,10 @@ class ContractTests:
         execution_directory = root / "executables with spaces"
         execution_directory.mkdir()
         cls.executable = execution_directory / executable_name
+        # An isolated cache keeps every vector independent of the developer's
+        # downloaded models and of the host platform data directory.
+        cls.cache = root / "cache with spaces"
+        cls.cache.mkdir()
         if cls.language == "go":
             environment.pop("GOOS", None)
             environment.pop("GOARCH", None)
@@ -106,9 +108,9 @@ class ContractTests:
                 ["cmake", "--build", str(build), "--config", "Release"],
             ]
         for command in commands:
-            # A cold release build can take several minutes on hosted runners.
+            # A cold release build of the inference stack takes minutes.
             result = subprocess.run(
-                command, cwd=source, env=environment, capture_output=True, timeout=900
+                command, cwd=source, env=environment, capture_output=True, timeout=1800
             )
             if result.returncode:
                 raise RuntimeError(
@@ -121,55 +123,98 @@ class ContractTests:
         if cls.language != "go":
             shutil.copy2(built_executable, cls.executable)
 
-    def assert_result(self, arguments, status, stdout, stderr):
-        result = subprocess.run(
-            [os.fspath(self.executable), *arguments], capture_output=True, timeout=10
+    def run_cli(self, arguments, timeout=120):
+        return subprocess.run(
+            [os.fspath(self.executable), "--cache-dir", os.fspath(self.cache), *arguments],
+            capture_output=True,
+            timeout=timeout,
         )
+
+    def assert_result(self, arguments, status, stdout, stderr):
+        result = self.run_cli(arguments)
         self.assertEqual(result.returncode, status)
         self.assertEqual(result.stdout, stdout)
         self.assertEqual(result.stderr, stderr)
 
     def test_version(self):
-        self.assert_result(["--version"], 0, b'{"protocol":1,"version":"0.1.0"}\n', b"")
+        # The version probe is the protocol response itself so the component,
+        # the host contract and Bump version share one exact literal.
+        self.assert_result(["--version"], 0, VERSION, b"")
+        self.assert_result(["version", "--json"], 0, VERSION, b"")
 
-    def test_name(self):
-        self.assertIn(" ", str(self.executable))
-        name = '😀 "quoted" \\backslash; \'$()\''
-        self.assert_result(
-            ["greet", "--name", name], 0,
-            json_line({"protocol": 1, "message": "Hello, " + name + "!"}), b"",
-        )
+    def test_voices(self):
+        result = self.run_cli(["voices", "list", "--json"])
+        self.assertEqual(result.returncode, 0, result)
+        self.assertEqual(result.stderr, b"")
+        payload = json.loads(result.stdout)
+        self.assertEqual(payload["protocol"], 1)
+        self.assertIs(payload["success"], True)
+        self.assertEqual(payload["modes"], ["custom", "design", "clone"])
+        self.assertEqual(len(payload["languages"]), 10)
+        self.assertEqual(len(payload["speakers"]), 9)
+        self.assertEqual(payload["speakers"][0]["id"], "Vivian")
+        self.assertEqual(payload["speakers"][1]["name"], "Serena")
+        for speaker in payload["speakers"]:
+            self.assertTrue(speaker["description"])
+            self.assertTrue(speaker["nativeLanguage"])
 
-    def test_names(self):
-        names = [
-            "World", "two words", " ", " leading and trailing ",
-            "世界 café 😀", 'a"b\\c', "line\nbreak", "\t\r\b\f",
-            "".join(chr(value) for value in range(1, 32)),
-            "<>&/\u2028\u2029", "\u007f\u0080\u07ff\u0800\uffff\U0010ffff",
-            "--version", "$(echo not-executed); `echo nope`",
-        ]
-        for name in names:
-            with self.subTest(name=name):
-                self.assert_result(
-                    ["greet", "--name", name], 0,
-                    json_line({"protocol": 1, "message": "Hello, " + name + "!"}), b"",
-                )
+    def test_models(self):
+        result = self.run_cli(["models", "list", "--json"])
+        self.assertEqual(result.returncode, 0, result)
+        payload = json.loads(result.stdout)
+        self.assertEqual(payload["protocol"], 1)
+        self.assertEqual(len(payload["models"]), 5)
+        self.assertFalse(any(model["installed"] for model in payload["models"]))
+        installed = self.run_cli(["models", "list", "--json", "--installed"])
+        self.assertEqual(json.loads(installed.stdout)["models"], [])
+
+    def test_unknown_model(self):
+        result = self.run_cli(["models", "inspect", "unknown-model", "--json"])
+        self.assertEqual(result.returncode, 4, result)
+        self.assertEqual(result.stdout, b"")
+        payload = json.loads(result.stderr)
+        self.assertIs(payload["success"], False)
+        self.assertEqual(payload["protocol"], 1)
+        self.assertEqual(payload["error"]["code"], UNKNOWN_MODEL_CODE)
+        self.assertEqual(payload["error"]["details"]["model"], "unknown-model")
+
+    def test_missing_model(self):
+        # A synthesis request naming an uninstalled model fails before any
+        # weight is read, keeping the contract usable without a download.
+        output = self.cache / "speech.wav"
+        result = self.run_cli([
+            "synthesize", "--text", "hello", "--language", "English",
+            "--output", str(output), "--json",
+        ])
+        self.assertEqual(result.returncode, 4, result)
+        self.assertEqual(result.stdout, b"")
+        self.assertEqual(json.loads(result.stderr)["error"]["code"], "MODEL_NOT_INSTALLED")
+        self.assertFalse(output.exists())
 
     def test_invalid_arguments(self):
-        cases = [
-            [], [""], ["unknown"], ["greet"], ["greet", "--name"],
-            ["greet", "--name", ""], ["greet", "World"],
-            ["greet", "--name=World"], ["greet", "--unknown", "World"],
-            ["greet", "--name", "World", "--name", "Again"],
-            ["greet", "--name", "World", "extra"],
-            ["--name", "World", "greet"], ["greet", "--version"],
-            ["--version", "extra"], ["--version", "--version"],
-            ["greet", "--name", "World", "--version"],
-            ["GREET", "--name", "World"], ["greet", "--Name", "World"],
-        ]
-        for arguments in cases:
+        for arguments in (
+            [], ["unknown"], ["greet"], ["--version", "extra"],
+            ["models", "list", "--json", "extra"], ["VOICES", "list"],
+            ["synthesize", "--language", "English"],
+        ):
             with self.subTest(arguments=arguments):
-                self.assert_result(arguments, 2, b"", ERROR)
+                result = self.run_cli(arguments)
+                self.assertEqual(result.returncode, 2, result)
+                self.assertEqual(result.stdout, b"", result)
+                self.assertTrue(result.stderr, result)
+
+    def test_help(self):
+        result = self.run_cli(["--help"])
+        self.assertEqual(result.returncode, 0)
+        for command in (b"synthesize", b"doctor", b"models", b"voices", b"devices"):
+            self.assertIn(command, result.stdout)
+        # A command without its subcommand prints that command's help and
+        # succeeds; it never silently does something else.
+        for arguments, marker in ((["voices"], b"List preset speakers"),
+                                  (["models"], b"Manage installed models")):
+            result = self.run_cli(arguments)
+            self.assertEqual(result.returncode, 0, result)
+            self.assertIn(marker, result.stdout)
 
     @unittest.skipUnless(os.name == "posix", "raw byte arguments require POSIX")
     def test_malformed_utf8(self):
@@ -181,13 +226,19 @@ class ContractTests:
         ]
         for value in malformed:
             for arguments in (
-                [b"greet", b"--name", value],
-                [value, b"--name", b"World"],
-                [b"greet", value, b"World"],
+                [b"synthesize", b"--text", value, b"--language", b"English"],
+                [value, b"voices", b"list"],
+                [b"voices", value],
                 [b"--version", value],
             ):
                 with self.subTest(arguments=arguments):
-                    self.assert_result(arguments, 2, b"", ERROR)
+                    result = subprocess.run(
+                        [os.fspath(self.executable), *arguments],
+                        capture_output=True,
+                        timeout=120,
+                    )
+                    self.assertEqual(result.returncode, 2, result)
+                    self.assertEqual(result.stdout, b"", result)
 
 
 class GoCLI(ContractTests, unittest.TestCase):

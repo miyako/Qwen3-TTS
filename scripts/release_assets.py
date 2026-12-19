@@ -9,7 +9,7 @@ import subprocess
 import zipfile
 
 from build_provenance import commit, sha256, source_digest
-from ci_config import ROOT, TARGETS, load_config
+from ci_config import CLI_TARGETS, ROOT, TARGETS, load_config
 from release_ref import create_tag as create_release_tag, verify as verify_tag
 from sign_release import release_policies, submission_uuid
 from test_4d import _read_json, validate_status
@@ -90,14 +90,26 @@ def verify_windows_signing(manifest, config, repository, revision):
         artifact = signing[kind + "_artifact_metadata"]
         expected = {
             "id": signing[kind + "_artifact_id"],
-            "name": "windows-" + kind + "-" + str(source["run_id"]) + "-" + str(source["run_attempt"]),
             "digest": signing[kind + "_artifact_digest"],
             "run_id": str(source["run_id"]),
             "repository_id": str(source["repository_id"]),
             "head_sha": revision,
         }
+        # Two signings in one run are told apart by one canonical slug, which
+        # sits after the architecture word for the unsigned upload
+        # (windows-unsigned-arm64-<run>-<attempt>) and after the run suffix for
+        # the central output (windows-signed-<run>-<attempt>-arm64).
+        slug = r"[a-z0-9](?:[a-z0-9-]{0,14}[a-z0-9])?"
+        stem = str(source["run_id"]) + "-" + str(source["run_attempt"])
+        pattern = re.escape("windows-" + kind + "-")
+        if kind == "unsigned":
+            pattern += "(?:" + slug + "-)?"
+        pattern += re.escape(stem)
+        if kind == "signed":
+            pattern += "(?:-" + slug + ")?"
         if (not isinstance(artifact, dict)
                 or any(str(artifact.get(key)) != value for key, value in expected.items())
+                or not re.fullmatch(pattern, str(artifact.get("name", "")))
                 or type(artifact.get("size_in_bytes")) is not int
                 or artifact["size_in_bytes"] <= 0):
             raise ValueError("Windows signing artifact metadata does not match central run outputs")
@@ -148,11 +160,19 @@ def verify_signing_proof(root, config, revision, compile_input, unsigned_hash, a
         raise ValueError("signing proof requires verified CLI and native Libraries")
     paths = [entry["path"] for entry in signed]
     cli = "Resources/bin/macOS/" + config["cli"]
+
+    def signed_member(path):
+        # The CLI and the compiler-generated native Libraries are the Mach-O
+        # images inside the notarized payload.
+        for prefix in ("Libraries/", "Resources/bin/macOS/"):
+            if path.startswith(prefix) and len(path) > len(prefix):
+                return not any(token in ("", ".", "..") for token in path.split("/")) \
+                    and "\\" not in path and ":" not in path
+        return False
+
     if (len(set(paths)) != len(paths)
             or not {cli, "Libraries/lib4d-arm64.dylib"} <= set(paths)
-            or any(path != cli and (not path.startswith("Libraries/")
-                   or any(token in ("", ".", "..") for token in path.split("/"))
-                   or "\\" in path or ":" in path) for path in paths)):
+            or any(not signed_member(path) for path in paths)):
         raise ValueError("signing proof paths must identify the configured CLI and native Libraries")
     return proof
 
@@ -202,7 +222,7 @@ def verify_assets(root, repository, tag, revision, apple_signing=False):
         raise ValueError("both compiler targets and input/output provenance are required")
     source = source_digest(root)
     windows_manifest = None
-    for target in TARGETS:
+    for target in CLI_TARGETS:
         manifest = passed("cli_test_" + target)
         if (not isinstance(manifest, dict) or manifest.get("target") != target
                 or manifest.get("execution") != "passed" or manifest.get("commit") != revision
@@ -210,8 +230,31 @@ def verify_assets(root, repository, tag, revision, apple_signing=False):
             raise ValueError("native build evidence does not match the release source: " + target)
         if target == "windows-x64":
             windows_manifest = manifest
+        if target.startswith("windows-") and windows_policy and target != "windows-x64":
+            # Each Windows release asset carries its own central-signing proof.
+            if not isinstance(manifest.get("windows_signing"), dict):
+                raise ValueError("Windows signing policy requires central signed-artifact acceptance: " + target)
+            verify_windows_signing(manifest, config, repository, revision)
     name = config["repository"]
     expected = ["dist/" + name + ".zip"]
+    # Standalone CLI release assets produced by scripts/cli_release.py from the
+    # same revision; their hashes are bound in build/cli-release.json.
+    cli_evidence_path = root / "build" / "cli-release.json"
+    if not cli_evidence_path.is_file() or cli_evidence_path.is_symlink():
+        raise ValueError("CLI release evidence is required: build/cli-release.json")
+    cli_evidence = _read_json(cli_evidence_path)
+    from cli_release import asset_names
+    cli_expected = asset_names(config["cli"])
+    cli_expected_names = [cli_expected["macos-universal"], cli_expected["windows-x64"],
+                          cli_expected["windows-arm"]]
+    if (not isinstance(cli_evidence, dict) or cli_evidence.get("schema") != 1
+            or cli_evidence.get("commit") != revision
+            or cli_evidence.get("version") != config["version"]
+            or not isinstance(cli_evidence.get("assets"), list)
+            or [entry.get("asset") for entry in cli_evidence["assets"]] != cli_expected_names
+            or [entry.get("path") for entry in cli_evidence["assets"]]
+            != ["dist/" + asset for asset in cli_expected_names]):
+        raise ValueError("CLI release evidence does not match the release revision and asset names")
     if apple_signing:
         passed("signing")
         passed("signing_proof")
@@ -219,12 +262,21 @@ def verify_assets(root, repository, tag, revision, apple_signing=False):
         expected += ["dist/" + name + ".dmg", "dist/" + name + "-signing.json"]
     elif not isinstance(steps.get("signing"), dict) or steps["signing"].get("status") != "not_run":
         raise ValueError("unsigned publication must not conceal signing evidence")
+    # The acceptance report lists the component assets; the standalone CLI
+    # release assets arrive only through build/cli-release.json evidence.
+    component_expected = list(expected)
+    expected += ["dist/" + asset for asset in cli_expected_names]
     assets = report.get("assets")
-    if (not isinstance(assets, list) or len(assets) != len(expected)
+    if (not isinstance(assets, list) or len(assets) != len(component_expected)
             or not all(isinstance(asset, dict) for asset in assets)
-            or [asset.get("path") for asset in assets] != expected
+            or [asset.get("path") for asset in assets] != component_expected
             or report.get("artifact") != assets[0]):
         raise ValueError("acceptance evidence does not list the exact policy-required assets")
+    cli_assets = {entry["path"]: entry for entry in cli_evidence["assets"]}
+    assets += [dict(cli_assets[asset_path], path=asset_path)
+               for asset_path in expected[len(component_expected):]]
+    if len(assets) != len(expected):
+        raise ValueError("CLI release evidence does not cover every release asset")
     paths = []
     for asset in assets:
         path = root / asset["path"]

@@ -1640,13 +1640,18 @@ pub fn serve(settings: &Settings, args: &ServeArgs, reporter: &Reporter) -> Resu
             "--idle-timeout must be zero or a positive number of seconds",
         ));
     }
-    let _ = args.stdio;
     let idle_timeout = Duration::from_secs_f64(args.idle_timeout);
     let model = args
         .model
         .clone()
         .filter(|model| !model.trim().is_empty());
-    match &args.socket {
+    // clap rejects `--stdio` together with `--socket`, so a socket path always
+    // means the socket transport; `--stdio` only names the default explicitly.
+    let socket = match (&args.socket, args.stdio) {
+        (Some(path), false) => Some(path.clone()),
+        _ => None,
+    };
+    match &socket {
         None => serve_stdio(settings, reporter, device, playback, max_queue, idle_timeout, model),
         Some(path) => {
             #[cfg(unix)]
@@ -2337,8 +2342,15 @@ mod tests {
     fn status_requires_a_reachable_worker() {
         let (settings, root) = temp_settings();
         let error = control_status(&settings).expect_err("no worker");
-        assert_eq!(error.code(), Code::WorkerNotRunning);
-        assert!(error.message().contains("worker.json"), "{}", error.message());
+        // Discovery uses the POSIX control socket, so Windows reports the
+        // unsupported operation for the same missing worker.
+        #[cfg(unix)]
+        {
+            assert_eq!(error.code(), Code::WorkerNotRunning);
+            assert!(error.message().contains("worker.json"), "{}", error.message());
+        }
+        #[cfg(not(unix))]
+        assert_eq!(error.code(), Code::UnsupportedOperation);
         let error = cancel(&settings, "  ", false).expect_err("empty job id");
         assert_eq!(error.code(), Code::InvalidArgument);
         std::fs::remove_dir_all(root).ok();

@@ -226,10 +226,10 @@ qwen3-tts cancel JOB_ID --json       # idempotent, also for finished jobs
 `serve --socket` binds a local Unix-domain socket and records its path in
 `<cache>/worker.json`, which is how `status` and `cancel` find it; a stale file
 from a crashed worker is detected and the socket is removed on exit. That
-transport is POSIX only: on Windows `serve --socket` fails with
-`UNSUPPORTED_OPERATION` (13) and `serve` over stdin/stdout remains available.
-The Windows path is compiled and reviewed, not executed, in this repository's
-acceptance runs.
+transport is POSIX only, so on Windows `serve --socket`, `status` and `cancel`
+all answer `UNSUPPORTED_OPERATION` (13) while `serve` over stdin/stdout keeps
+working. The Windows path is compiled and hosted-CI tested for those error
+codes, not exercised as a live socket session.
 
 `DESIGN.md` §4.2 names the executable `qwen3-tts-4d`. This destination keeps
 `qwen3-tts` deliberately: it is the binary name of the pinned crate and the

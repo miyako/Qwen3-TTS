@@ -315,12 +315,17 @@ class ContractTests:
 
     def test_status_and_cancel_without_a_worker(self):
         self.require_worker()
+        # A worker is discoverable only through the control socket, which is
+        # POSIX-only, so Windows reports the unsupported operation instead of a
+        # missing worker.
+        expected = 9 if os.name == "posix" else 13
+        code = b"WORKER_NOT_RUNNING" if os.name == "posix" else b"UNSUPPORTED_OPERATION"
         for arguments in (["status"], ["status", "--json"], ["cancel", "job-1"]):
             with self.subTest(arguments=arguments):
                 result = self.run_cli(arguments)
-                self.assertEqual(result.returncode, 9, result)
+                self.assertEqual(result.returncode, expected, result)
                 self.assertEqual(result.stdout, b"", result)
-                self.assertIn(b"WORKER_NOT_RUNNING", result.stderr)
+                self.assertIn(code, result.stderr)
 
     @unittest.skipUnless(os.name == "posix", "the control socket is POSIX only")
     def test_worker_socket_status_and_cancel(self):
@@ -385,7 +390,7 @@ class ContractTests:
         result = self.worker(["serve"], stdin=b"")
         self.assertEqual(result.returncode, 0, result.stderr)
         status = self.run_cli(["status"])
-        self.assertEqual(status.returncode, 9, status)
+        self.assertEqual(status.returncode, 9 if os.name == "posix" else 13, status)
 
     @unittest.skipUnless(os.name == "posix", "raw byte arguments require POSIX")
     def test_malformed_utf8(self):

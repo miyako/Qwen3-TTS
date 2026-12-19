@@ -650,6 +650,14 @@ def validate(root=ROOT):
             and publication["env"].get("RELEASE_TAG") == "${{ needs.preflight.outputs.release_tag }}"
             and publication["env"].get("APPLE_SIGNING") == "${{ needs.preflight.outputs.apple_signing }}",
             "publication environment must use the accepted SHA/tag/policy")
+    # Publication validates the CLI evidence at its canonical build/ path and
+    # rejects extra files in dist/, while the compiled workspace arrives only
+    # through dist/. Without this move the hosted publish job fails after every
+    # signing and acceptance gate has passed; copying instead of moving leaves
+    # cli-release.json inside dist/ and fails the exact-artifact-directory check.
+    require(any("mv dist/cli-release.json build/cli-release.json" in step.get("run", "")
+                for step in build["jobs"]["publish"]["steps"]),
+            "publication must move the CLI evidence out of the published assets")
     for needle in ("workflow_contract.py", "generate_icons.py", "unittest discover", "ci_config.py matrix"):
         command(ci["jobs"]["configuration"], needle)
     native_job = ci["jobs"]["native"]

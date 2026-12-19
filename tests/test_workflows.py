@@ -167,6 +167,7 @@ class WorkflowTests(unittest.TestCase):
             ("apple_signing == 'true'", "apple_signing == 'false'"),
             ("name: compiled-release", "name: unvalidated-release"),
             ("dist/*.acceptance.json", "dist/*.other.json"),
+            ("mv dist/cli-release.json build/cli-release.json", "true"),
             ("if: always()", "if: success()"),
         ):
             with self.subTest(before=before):

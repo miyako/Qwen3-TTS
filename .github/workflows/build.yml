@@ -390,6 +390,13 @@ jobs:
         with:
           name: compiled-release
           path: dist
+      # Publication reads the CLI evidence at its canonical build/ path and
+      # rejects any other file in the release artifact directory, while this
+      # job receives the compiled workspace only through dist/.
+      - name: Move the CLI release evidence out of the published asset directory
+        run: |
+          mkdir -p build
+          mv dist/cli-release.json build/cli-release.json
       - name: Create the tag and release only after final asset validation
         env:
           GH_TOKEN: ${{ github.token }}

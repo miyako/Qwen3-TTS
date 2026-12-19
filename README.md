@@ -55,7 +55,7 @@ Alternatively declare it in the host's `Project/Sources/dependencies.json`:
 {
   "version": 2100,
   "dependencies": {
-    "Qwen3-TTS": {"github": "miyako/Qwen3-TTS", "tag": "0.1.0"}
+    "Qwen3-TTS": {"github": "miyako/Qwen3-TTS", "tag": "0.1.1"}
   }
 }
 ```
@@ -177,7 +177,7 @@ as well, which makes batch synthesis and CI checks easy.
 
 | Invocation | Status / stdout / stderr |
 | --- | --- |
-| `qwen3-tts --version` | 0 / `{"protocol":1,"version":"0.1.0"}` + LF / empty |
+| `qwen3-tts --version` | 0 / `{"protocol":1,"version":"0.1.1"}` + LF / empty |
 | `qwen3-tts voices list --json` | 0 / speaker, language and mode catalog / empty |
 | `qwen3-tts models list --json` | 0 / five models with `installed` / empty |
 | `qwen3-tts synthesize --input script.txt --language English --output out.wav` | 0 / result JSON with `--json` / empty |

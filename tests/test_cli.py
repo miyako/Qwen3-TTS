@@ -9,7 +9,7 @@ import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
 STARTERS = ROOT / "cli-starters"
-VERSION = b'{"protocol":1,"version":"0.1.0"}\n'
+VERSION = b'{"protocol":1,"version":"0.1.1"}\n'
 UNKNOWN_MODEL_CODE = "MODEL_NOT_FOUND"
 
 

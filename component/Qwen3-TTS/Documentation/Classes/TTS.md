@@ -29,7 +29,7 @@ numeric, not `1`, or whose payload is not a JSON object fails with
 
 | Method | Purpose |
 | --- | --- |
-| `version() : Object` | Component/CLI version, `{protocol:1,version:"0.1.0"}` |
+| `version() : Object` | Component/CLI version, `{protocol:1,version:"0.1.1"}` |
 | `models(cacheFolder : Text; installedOnly : Boolean) : Object` | The five known models with `installed`, `complete`, `bytes`, `missing` |
 | `voices(cacheFolder : Text) : Object` | Nine preset speakers, ten languages, three modes |
 | `devices(kind : Text; cacheFolder : Text) : Object` | Inference and audio devices; `kind` is `"all"`, `"inference"` or `"audio"` |

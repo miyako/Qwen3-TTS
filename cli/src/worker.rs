@@ -1640,16 +1640,13 @@ pub fn serve(settings: &Settings, args: &ServeArgs, reporter: &Reporter) -> Resu
             "--idle-timeout must be zero or a positive number of seconds",
         ));
     }
+    let _ = args.stdio;
     let idle_timeout = Duration::from_secs_f64(args.idle_timeout);
     let model = args
         .model
         .clone()
         .filter(|model| !model.trim().is_empty());
     match &args.socket {
-        None if !args.stdio => Err(AppError::new(
-            Code::UnsupportedOperation,
-            "the stdin/stdout transport cannot be disabled without --socket PATH",
-        )),
         None => serve_stdio(settings, reporter, device, playback, max_queue, idle_timeout, model),
         Some(path) => {
             #[cfg(unix)]

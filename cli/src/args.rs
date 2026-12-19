@@ -81,8 +81,8 @@ pub enum Command {
 
 #[derive(Debug, Args)]
 pub struct ServeArgs {
-    /// Use stdin/stdout JSONL for the control channel
-    #[arg(long = "stdio", default_value_t = true, action = clap::ArgAction::Set)]
+    /// Use stdin/stdout JSONL for the control channel (the default transport)
+    #[arg(long = "stdio", conflicts_with = "socket")]
     pub stdio: bool,
     /// Listen on a local Unix socket path instead of stdin/stdout
     #[arg(long, value_name = "PATH")]

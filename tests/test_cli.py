@@ -306,12 +306,13 @@ class ContractTests:
         self.assertEqual(replies[0]["payload"]["error"]["code"],
                          "PROTOCOL_VERSION_UNSUPPORTED")
 
-    def test_stdio_cannot_be_disabled_without_a_socket(self):
+    def test_the_two_worker_transports_are_exclusive(self):
         self.require_worker()
-        result = self.run_cli(["serve", "--stdio", "false", "--device", "cpu"])
-        self.assertEqual(result.returncode, 13, result)
+        result = self.run_cli(["serve", "--socket", "control.sock", "--stdio",
+                               "--device", "cpu"])
+        self.assertEqual(result.returncode, 2, result)
         self.assertEqual(result.stdout, b"", result)
-        self.assertIn(b"UNSUPPORTED_OPERATION", result.stderr)
+        self.assertIn(b"--stdio", result.stderr)
 
     def test_status_and_cancel_without_a_worker(self):
         self.require_worker()

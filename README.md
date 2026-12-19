@@ -210,7 +210,7 @@ one-shot commands, so nothing in `TTS` depends on a running worker.
 qwen3-tts serve                      # JSONL control channel on stdin/stdout
 qwen3-tts serve --socket /tmp/qwen3-tts.sock --device metal --max-queue 4 \
                 --idle-timeout 900 --model 0.6B-CustomVoice
-qwen3-tts status --json              # state of the worker found through ~/…
+qwen3-tts status --json              # worker state recorded in the cache directory
 qwen3-tts cancel JOB_ID --json       # idempotent, also for finished jobs
 ```
 
@@ -218,6 +218,7 @@ qwen3-tts cancel JOB_ID --json       # idempotent, also for finished jobs
 | --- | --- |
 | Control channel | One JSON object per line, 1 MiB limit, `protocol:"qwen3-tts"`, `protocol_version:1`, fields `type`, `id`, `reply_to`, `timestamp`, `payload` |
 | Messages | `hello`, `ping`, `synthesize`, `cancel`, `status`, `load_model`, `unload_model`, `list_models`, `inspect_model`, `list_voices`, `list_devices`, `shutdown` |
+| Playback | `play` and `stop_playback` are recognised and answered `UNSUPPORTED_OPERATION`; ask for sound per request with `"playback": true` |
 | Job states | `accepted`, `queued`, `loading_model`, `preparing_input`, `generating`, `decoding`, `encoding`, `playing`, `completed`, `cancelling`, `cancelled`, `failed` |
 | Queue | `--max-queue` (default 8) answers `QUEUE_FULL` instead of growing without bound |
 | `output.path` | Absolute output file; without it the WAV is written to the temporary directory and reported in `completed` |

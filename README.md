@@ -1,5 +1,12 @@
 # Qwen3-TTS
 
+## Approved 4D component migration
+
+- The root `Info.plist` is authoritative at `21.0.0`; its `CFBundleShortVersionString` and `CFBundleVersion` must match `template.json` and `package.json`.
+- Release archives use `<name>.4dbase/Contents/`, including `Contents/Info.plist`, `Contents/Resources/`, `Contents/Libraries/`, and `Contents/<name>.4DZ`. Source component folders retain their original project layout.
+- **Build** is the only release dispatch. Its `mode` input defaults to `patch`; the integrated bump job reads the plist, commits and pushes synchronized source, and preflight/build/publication use the resulting SHA and prefix-free tag. `bump-version.yml` is retired. Earlier text describing a separate Bump workflow or an old package layout is superseded by this contract.
+
+
 A real 4D component that turns text into speech **on your own machine**, using
 [Qwen3-TTS](https://github.com/QwenLM/Qwen3-TTS) through a native command line
 tool bundled inside the component. There is no plug-in to install, no API key
@@ -55,7 +62,7 @@ Alternatively declare it in the host's `Project/Sources/dependencies.json`:
 {
   "version": 2100,
   "dependencies": {
-    "Qwen3-TTS": {"github": "miyako/Qwen3-TTS", "tag": "0.1.1"}
+    "Qwen3-TTS": {"github": "miyako/Qwen3-TTS", "tag": "21.0.0"}
   }
 }
 ```
@@ -71,8 +78,8 @@ synthesises anything. Check, then download:
 
 ```sh
 # the CLI lives inside the installed component
-"/path/to/host/Components/Qwen3-TTS.4dbase/Resources/bin/macOS/qwen3-tts" models list
-"/path/to/host/Components/Qwen3-TTS.4dbase/Resources/bin/macOS/qwen3-tts" models download 0.6B-CustomVoice
+"/path/to/host/Components/Qwen3-TTS.4dbase/Contents/Resources/bin/macOS/qwen3-tts" models list
+"/path/to/host/Components/Qwen3-TTS.4dbase/Contents/Resources/bin/macOS/qwen3-tts" models download 0.6B-CustomVoice
 ```
 
 On Windows the executable is `Resources\bin\Windows\qwen3-tts.exe`.
@@ -177,7 +184,7 @@ as well, which makes batch synthesis and CI checks easy.
 
 | Invocation | Status / stdout / stderr |
 | --- | --- |
-| `qwen3-tts --version` | 0 / `{"protocol":1,"version":"0.1.1"}` + LF / empty |
+| `qwen3-tts --version` | 0 / `{"protocol":1,"version":"21.0.0"}` + LF / empty |
 | `qwen3-tts voices list --json` | 0 / speaker, language and mode catalog / empty |
 | `qwen3-tts models list --json` | 0 / five models with `installed` / empty |
 | `qwen3-tts synthesize --input script.txt --language English --output out.wav` | 0 / result JSON with `--json` / empty |

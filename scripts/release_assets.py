@@ -17,7 +17,7 @@ from test_4d import _read_json, validate_status
 
 def verify_windows_executable(archive, config, manifest):
     """Bind the final archive's Windows executable to the accepted native build."""
-    expected = config["repository"] + ".4dbase/Resources/bin/Windows/" + config["cli"] + ".exe"
+    expected = config["repository"] + ".4dbase/Contents/Resources/bin/Windows/" + config["cli"] + ".exe"
     expected_hash = manifest.get("binary_sha256")
     if not isinstance(expected_hash, str) or not re.fullmatch(r"[0-9a-f]{64}", expected_hash):
         raise ValueError("Windows build evidence must identify the executable SHA256")
@@ -159,19 +159,19 @@ def verify_signing_proof(root, config, revision, compile_input, unsigned_hash, a
                    or entry.get("verified") is not True for entry in signed)):
         raise ValueError("signing proof requires verified CLI and native Libraries")
     paths = [entry["path"] for entry in signed]
-    cli = "Resources/bin/macOS/" + config["cli"]
+    cli = "Contents/Resources/bin/macOS/" + config["cli"]
 
     def signed_member(path):
         # The CLI and the compiler-generated native Libraries are the Mach-O
         # images inside the notarized payload.
-        for prefix in ("Libraries/", "Resources/bin/macOS/"):
+        for prefix in ("Contents/Libraries/", "Contents/Resources/bin/macOS/"):
             if path.startswith(prefix) and len(path) > len(prefix):
                 return not any(token in ("", ".", "..") for token in path.split("/")) \
                     and "\\" not in path and ":" not in path
         return False
 
     if (len(set(paths)) != len(paths)
-            or not {cli, "Libraries/lib4d-arm64.dylib"} <= set(paths)
+            or not {cli, "Contents/Libraries/lib4d-arm64.dylib"} <= set(paths)
             or any(not signed_member(path) for path in paths)):
         raise ValueError("signing proof paths must identify the configured CLI and native Libraries")
     return proof

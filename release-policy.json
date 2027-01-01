@@ -2,10 +2,12 @@
   "schema": 1,
   "apple_notarized_versions": [
     "0.1.0",
-    "0.1.1"
+    "0.1.1",
+    "21.0.0"
   ],
   "windows_authenticode_versions": [
     "0.1.0",
-    "0.1.1"
+    "0.1.1",
+    "21.0.0"
   ]
 }

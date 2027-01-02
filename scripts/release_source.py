@@ -55,7 +55,21 @@ def bump(root, repository, mode, env=None):
 
 
 def preflight(root, repository, env=None):
+    env = dict(os.environ if env is None else env)
     require_main(env)
+    source = env.get("SOURCE_SHA")
+    if source is not None:
+        if not re.fullmatch(r"[0-9a-f]{40}", source, flags=re.ASCII):
+            raise ValueError("source SHA must be a full normalized commit SHA")
+        dispatch = env.get("GITHUB_SHA", "")
+        if not re.fullmatch(r"[0-9a-f]{40}", dispatch, flags=re.ASCII):
+            raise ValueError("dispatch requires a full normalized source SHA")
+        if source != dispatch:
+            try:
+                git(root, "merge-base", "--is-ancestor", dispatch, source)
+            except subprocess.CalledProcessError as error:
+                raise ValueError("source SHA must descend from the dispatch SHA") from error
+        env["GITHUB_SHA"] = source
     ref, revision = dispatch_source(root, env)
     config = configuration(Path(root).resolve(), repository)
     plan(root, config["version"], repository)

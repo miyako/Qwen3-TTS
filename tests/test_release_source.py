@@ -257,6 +257,28 @@ class ReleaseSourceTests(unittest.TestCase):
         self.assertEqual(before, self.state())
         self.available.assert_called_once_with(self.root, self.repository, "0.1.0")
 
+    def test_preflight_accepts_descendant_source_sha_override(self):
+        dispatch = self.git("rev-parse", "HEAD")
+        bump_release.apply(self.root, "2.3.4", self.repository)
+        source = self.commit("bumped source")
+        self.git("push", "-q", "origin", "HEAD:refs/heads/main")
+        env = self.env(GITHUB_SHA=dispatch, SOURCE_SHA=source)
+        result = release_source.preflight(self.root, self.repository, env)
+        self.assertEqual(result, {"source_sha": source, "release_tag": "2.3.4"})
+        self.available.assert_called_once_with(self.root, self.repository, "2.3.4")
+
+    def test_preflight_rejects_unrelated_or_malformed_source_sha_override(self):
+        dispatch = self.git("rev-parse", "HEAD")
+        unrelated = self.advance_remote()
+        for source, message in (("0" * 40, "descend"), ("abc1234", "full normalized")):
+            with self.subTest(source=source):
+                before = self.state()
+                with self.assertRaisesRegex(ValueError, message):
+                    release_source.preflight(
+                        self.root, self.repository, self.env(GITHUB_SHA=dispatch, SOURCE_SHA=source))
+                self.assertEqual(before, self.state())
+        self.available.assert_not_called()
+
     def test_preflight_requires_main_dispatch_before_source_or_network_operations(self):
         for changes in ({"GITHUB_REF": "refs/heads/selected"},
                         {"GITHUB_REF": "refs/tags/0.1.0"}, {"GITHUB_EVENT_NAME": "push"}):

@@ -1,6 +1,6 @@
 [package]
 name = "qwen3-tts-cli"
-version = "21.0.0"
+version = "21.0.1"
 edition = "2021"
 rust-version = "1.85"
 description = "Qwen3-TTS command line interface and 4D component worker"
